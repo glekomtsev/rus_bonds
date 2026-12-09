@@ -6,17 +6,6 @@ namespace MosBondScreener
 {
     internal static class BondAnalyzer
     {
-        private sealed class TopParts
-        {
-            public double Safety;
-            public double Return;
-            public double Yield;
-            public double Liquidity;
-            public double List;
-            public double Weighted;
-            public double Penalty;
-        }
-
         public static void Score(List<Bond> bonds, BondSection section)
         {
             if (bonds == null)
@@ -30,7 +19,7 @@ namespace MosBondScreener
                 bond.IsTop = false;
                 bond.TopReason = string.Empty;
                 bond.Score = 0;
-                bond.ScoreDetails = "Оценка рассчитывается по текущему набору фильтров.";
+                bond.ScoreDetails = "ТОП выбирается по доходности среди бумаг, прошедших фильтры.";
                 ComputeHoldReturn(bond);
             }
         }
@@ -108,6 +97,7 @@ namespace MosBondScreener
 
         /// <summary>
         /// Selects at most six TOP bonds from the rows that currently pass the filters.
+        /// TOP is chosen by yield (highest first). Score is not used.
         /// </summary>
         public static TopSelectionInfo SelectTop(List<Bond> all, List<Bond> visible, BondSection section)
         {
@@ -128,12 +118,17 @@ namespace MosBondScreener
                 return info;
             }
 
+            // Верхняя граница отсекает явно ошибочные котировки (доходность
+            // в сотни/тысячи процентов), которые иначе засоряли бы ТОП.
+            const double MaxTopYield = 100.0;
+
             List<Bond> pool = new List<Bond>();
             for (int i = 0; i < visible.Count; i++)
             {
-                if (visible[i].Yield > 0 && visible[i].Price > 0)
+                Bond bond = visible[i];
+                if (bond.Yield > 0 && bond.Yield <= MaxTopYield && bond.Price > 0)
                 {
-                    pool.Add(visible[i]);
+                    pool.Add(bond);
                 }
             }
             if (pool.Count == 0)
@@ -156,49 +151,19 @@ namespace MosBondScreener
                 : info.MedianYield;
 
             Dictionary<Bond, double> yieldRank = Rank(pool, YieldMetric, true);
-            Dictionary<Bond, double> returnRank = Rank(pool, ReturnMetric, true);
-            Dictionary<Bond, double> liquidityRank = Rank(pool, LiquidityMetric, true);
-            Dictionary<Bond, double> ratingRank = Rank(pool, RatingMetric, true);
 
-            Dictionary<Bond, TopParts> parts = new Dictionary<Bond, TopParts>();
             for (int i = 0; i < pool.Count; i++)
             {
                 Bond bond = pool[i];
-                TopParts p = new TopParts();
-
-                if (section == BondSection.Ofz)
-                {
-                    // У ОФЗ один и тот же государственный кредитный риск,
-                    // поэтому качество не должно зависеть от рейтингового ранга.
-                    p.Safety = 0.85;
-                }
-                else
-                {
-                    p.Safety = 0.65 * RatingQuality(bond) + 0.35 * GetRank(ratingRank, bond, 0.25);
-                    p.Safety = 0.75 * p.Safety + 0.25 * SpreadQuality(bond, section);
-                }
-                p.Yield = 0.55 * GetRank(yieldRank, bond, 0.5) + 0.45 * Clamp(bond.Yield / 30.0, 0, 1);
-                p.Return = bond.TotalReturnAnnual > 0
-                    ? 0.55 * GetRank(returnRank, bond, 0.5) + 0.45 * Clamp(bond.TotalReturnAnnual / 25.0, 0, 1)
-                    : 0.45 * p.Yield;
-                p.Liquidity = 0.55 * GetRank(liquidityRank, bond, 0.2) +
-                              0.45 * (bond.Trades > 0 ? 1.0 : 0.15);
-                p.List = ListScore(bond.ListLevel);
-
-                p.Weighted =
-                    0.30 * p.Safety +
-                    0.28 * p.Return +
-                    0.24 * p.Yield +
-                    0.12 * p.Liquidity +
-                    0.06 * p.List;
-                p.Penalty = TopPenalty(bond, section);
-
-                bond.Score = Clamp(100.0 * p.Weighted * p.Penalty, 0, 100);
-                bond.ScoreDetails = BuildTopDetails(bond, p);
-                bond.TopReason = BuildTopReason(bond, p);
-                parts[bond] = p;
+                // "Балл" показываем как позицию по доходности (0..100), без составного рейтинга.
+                double rank = GetRank(yieldRank, bond, 0.5);
+                bond.Score = Clamp(100.0 * rank, 0, 100);
+                bond.TopReason = BuildTopReason(bond);
+                bond.ScoreDetails = BuildTopDetails(bond);
             }
 
+            // Оставляем прежнее деление по кредитному качеству (это не балл),
+            // но внутри выбранного уровня сортируем уже по доходности.
             List<Bond> investmentGrade = new List<Bond>();
             List<Bond> speculative = new List<Bond>();
             for (int i = 0; i < pool.Count; i++)
@@ -221,15 +186,16 @@ namespace MosBondScreener
             List<Bond> candidates = investmentGrade.Count > 0
                 ? investmentGrade
                 : (speculative.Count > 0 ? speculative : pool);
-            info.SafetyLevel = section == BondSection.Ofz
-                ? "\u041e\u0424\u0417 \u00b7 \u0433\u043e\u0441\u0443\u0434\u0430\u0440\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u043a\u0440\u0435\u0434\u0438\u0442\u043d\u044b\u0439 \u0440\u0438\u0441\u043a"
-                : (investmentGrade.Count > 0
-                    ? "\u0418\u043d\u0432\u0435\u0441\u0442\u0438\u0446\u0438\u043e\u043d\u043d\u044b\u0439 \u0443\u0440\u043e\u0432\u0435\u043d\u044c \u0438 \u0432\u044b\u0448\u0435 (BB-\u0438 \u0432\u044b\u0448\u0435)"
-                    : (speculative.Count > 0
-                        ? "\u0421\u043f\u0435\u043a\u0443\u043b\u0430\u0442\u0438\u0432\u043d\u044b\u0439 \u0443\u0440\u043e\u0432\u0435\u043d\u044c (B-\u0438 \u0432\u044b\u0448\u0435)"
-                        : "\u0412\u0441\u0435 \u0431\u0443\u043c\u0430\u0433\u0438 \u0438\u0437 \u0444\u0438\u043b\u044c\u0442\u0440\u0430"));
 
-            SortByScore(candidates);
+            info.SafetyLevel = section == BondSection.Ofz
+                ? "ОФЗ · отбор по доходности (без балла)"
+                : (investmentGrade.Count > 0
+                    ? "Инвестиционный уровень и выше (BB- и выше) · отбор по доходности"
+                    : (speculative.Count > 0
+                        ? "Спекулятивный уровень (B- и выше) · отбор по доходности"
+                        : "Все бумаги из фильтра · отбор по доходности"));
+
+            SortByYield(candidates);
             int take = Math.Min(6, candidates.Count);
             for (int i = 0; i < take; i++)
             {
@@ -241,19 +207,8 @@ namespace MosBondScreener
 
         private static double YieldMetric(Bond bond)
         {
-            return Math.Min(Math.Max(bond.Yield, 0), 35.0);
-        }
-
-        private static double LiquidityMetric(Bond bond)
-        {
-            double volume = Math.Max(bond.VolumeRub, 0);
-            double trades = Math.Max(bond.Trades, 0);
-            return Math.Log(1.0 + volume) + 0.25 * Math.Log(1.0 + trades);
-        }
-
-        private static double RatingMetric(Bond bond)
-        {
-            return bond.RatingRank;
+            // Именно доходность (пул уже ограничен сверху в SelectTop).
+            return Math.Max(bond.Yield, 0);
         }
 
         private static double ReturnMetric(Bond bond)
@@ -261,123 +216,24 @@ namespace MosBondScreener
             return Math.Min(Math.Max(bond.TotalReturnAnnual, 0), 40.0);
         }
 
-        private static double RatingQuality(Bond bond)
-        {
-            if (bond.Section == BondSection.Ofz)
-            {
-                return 0.85;
-            }
-            if (bond.RatingRank <= 0)
-            {
-                return 0.12;
-            }
-
-            double quality = Clamp(bond.RatingRank / 18.0, 0.15, 1.0);
-            if (bond.RatingIsEstimated)
-            {
-                quality *= 0.90;
-            }
-            return quality;
-        }
-
-        private static double SpreadQuality(Bond bond, BondSection section)
-        {
-            if (section == BondSection.Ofz)
-            {
-                return 0.85;
-            }
-            if (bond.ZSpread <= 0)
-            {
-                return 0.55;
-            }
-            return Clamp(1.0 - bond.ZSpread / 30.0, 0, 1);
-        }
-
-        private static double ListScore(int listLevel)
-        {
-            if (listLevel == 1)
-            {
-                return 1.0;
-            }
-            if (listLevel == 2)
-            {
-                return 0.62;
-            }
-            if (listLevel == 3)
-            {
-                return 0.32;
-            }
-            return 0.50;
-        }
-
-        private static double TopPenalty(Bond bond, BondSection section)
-        {
-            double penalty = 1.0;
-
-            if (bond.Trades == 0)
-            {
-                penalty *= 0.75;
-            }
-            else if (bond.Trades < 5)
-            {
-                penalty *= 0.92;
-            }
-            if (bond.Yield > 35)
-            {
-                penalty *= 0.90;
-            }
-            if (bond.Yield > 60)
-            {
-                penalty *= 0.70;
-            }
-            if (section == BondSection.Corporate && bond.ZSpread > 0)
-            {
-                if (bond.ZSpread > 25)
-                {
-                    penalty *= 0.90;
-                }
-                if (bond.ZSpread > 50)
-                {
-                    penalty *= 0.75;
-                }
-            }
-            if (bond.ListLevel == 3)
-            {
-                penalty *= 0.90;
-            }
-            if (bond.MaturityYears <= 0 || bond.MaturityYears > 15)
-            {
-                penalty *= 0.88;
-            }
-            if (bond.RatingRank > 0 && bond.RatingRank < 8)
-            {
-                penalty *= 0.90;
-            }
-            if (section == BondSection.Corporate && bond.RatingRank == 0)
-            {
-                penalty *= 0.85;
-            }
-            if (bond.RatingIsEstimated)
-            {
-                penalty *= 0.95;
-            }
-
-            return penalty;
-        }
-
         internal static void SortTopForDisplay(List<Bond> bonds)
         {
-            SortByScore(bonds);
+            SortByYield(bonds);
         }
 
-        private static void SortByScore(List<Bond> bonds)
+        private static void SortByYield(List<Bond> bonds)
         {
             bonds.Sort(delegate(Bond a, Bond b)
             {
-                int byScore = b.Score.CompareTo(a.Score);
-                if (byScore != 0)
+                int byYield = b.Yield.CompareTo(a.Yield);
+                if (byYield != 0)
                 {
-                    return byScore;
+                    return byYield;
+                }
+                int byReturn = b.TotalReturnAnnual.CompareTo(a.TotalReturnAnnual);
+                if (byReturn != 0)
+                {
+                    return byReturn;
                 }
                 return string.Compare(a.SecId, b.SecId, StringComparison.Ordinal);
             });
@@ -515,36 +371,26 @@ namespace MosBondScreener
             }
         }
 
-        private static string BuildTopReason(Bond bond, TopParts p)
+        private static string BuildTopReason(Bond bond)
         {
             List<string> reasons = new List<string>();
 
-            if (!string.IsNullOrEmpty(bond.Rating))
+            if (bond.Yield > 0)
             {
-                reasons.Add((bond.RatingIsEstimated ? "\u2248" : string.Empty) +
-                            "\u0440\u0435\u0439\u0442\u0438\u043d\u0433 " + bond.Rating);
+                reasons.Add("доходность " + Pct(bond.Yield));
             }
             if (bond.TotalReturnAnnual > 0)
             {
-                reasons.Add("\u043f\u043e\u043b\u043d\u0430\u044f \u0434\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c " +
-                            Pct(bond.TotalReturnAnnual) + " \u0433\u043e\u0434\u043e\u0432\u044b\u0445");
+                reasons.Add("полная доходность " + Pct(bond.TotalReturnAnnual) + " годовых");
             }
-            if (bond.Yield > 0)
+            if (!string.IsNullOrEmpty(bond.Rating))
             {
-                reasons.Add("\u0434\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c " + Pct(bond.Yield));
-            }
-            if (p.Safety >= 0.65)
-            {
-                reasons.Add("\u043a\u0430\u0447\u0435\u0441\u0442\u0432\u043e \u0432\u044b\u0448\u0435 \u0441\u0440\u0435\u0434\u043d\u0435\u0433\u043e");
-            }
-            if (p.Liquidity >= 0.70)
-            {
-                reasons.Add("\u043b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u044c");
+                reasons.Add((bond.RatingIsEstimated ? "≈" : string.Empty) + "рейтинг " + bond.Rating);
             }
 
             if (reasons.Count == 0)
             {
-                reasons.Add("\u0441\u0431\u0430\u043b\u0430\u043d\u0441\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0439 \u043f\u0440\u043e\u0444\u0438\u043b\u044c");
+                reasons.Add("подходит под фильтры");
             }
             if (reasons.Count > 3)
             {
@@ -553,33 +399,27 @@ namespace MosBondScreener
             return string.Join(", ", reasons.ToArray());
         }
 
-        private static string BuildTopDetails(Bond bond, TopParts p)
+        private static string BuildTopDetails(Bond bond)
         {
-            string result =
-                "\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e (\u0440\u0435\u0439\u0442\u0438\u043d\u0433/\u0441\u043f\u0440\u0435\u0434): " + Percent(p.Safety) + "\n" +
-                "\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c \u0434\u043e \u043f\u043e\u0433\u0430\u0448\u0435\u043d\u0438\u044f: " + Percent(p.Return) + "\n" +
-                "\u0422\u0435\u043a\u0443\u0449\u0430\u044f \u0434\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " + Percent(p.Yield) + "\n" +
-                "\u041b\u0438\u043a\u0432\u0438\u0434\u043d\u043e\u0441\u0442\u044c: " + Percent(p.Liquidity) + "\n" +
-                "\u041b\u0438\u0441\u0442\u0438\u043d\u0433: " + Percent(p.List) + "\n" +
-                "\u0418\u0442\u043e\u0433: " + bond.Score.ToString("N1", Theme.Ru) + "/100";
+            string result = "ТОП выбирается по доходности. Балл не используется.\n" +
+                            "Текущая доходность: " + Pct(bond.Yield);
 
-            if (p.Penalty < 0.999)
-            {
-                result += "\n\u041f\u043e\u043f\u0440\u0430\u0432\u043a\u0430 \u0437\u0430 \u0440\u0438\u0441\u043a: x" +
-                          p.Penalty.ToString("N2", Theme.Ru);
-            }
             if (bond.TotalReturnAnnual > 0)
             {
-                result += "\n\u041f\u043e\u043b\u043d\u0430\u044f \u0434\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " +
-                          Pct(bond.TotalReturnAnnual) + " \u0433\u043e\u0434\u043e\u0432\u044b\u0445 (" +
-                          Pct(bond.TotalReturnPercent) + " \u0437\u0430 \u0441\u0440\u043e\u043a)";
+                result += "\nПолная доходность: " +
+                          Pct(bond.TotalReturnAnnual) + " годовых (" +
+                          Pct(bond.TotalReturnPercent) + " за срок)";
             }
+            if (bond.Trades > 0)
+            {
+                result += "\nСделок за день: " + bond.Trades.ToString("N0", Theme.Ru);
+            }
+            if (bond.VolumeRub > 0)
+            {
+                result += "\nОбъём: " + bond.VolumeRub.ToString("N0", Theme.Ru) + " ₽";
+            }
+            result += "\nБалл (позиция по доходности): " + bond.Score.ToString("N1", Theme.Ru) + "/100";
             return result;
-        }
-
-        private static string Percent(double value)
-        {
-            return (value * 100.0).ToString("N0", Theme.Ru) + "/100";
         }
 
         internal static string Pct(double value)

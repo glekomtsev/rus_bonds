@@ -326,9 +326,9 @@ namespace MosBondScreener
 
             if (!string.IsNullOrEmpty(bond.TopReason))
             {
-                text.Append("\u041e\u0442\u0431\u043e\u0440 \u0442\u0430\u043a\u0436\u0435 \u0443\u0447\u0438\u0442\u044b\u0432\u0430\u043b: ").Append(bond.TopReason).AppendLine(".");
+                text.Append("Учтено при отборе: ").Append(bond.TopReason).AppendLine(".");
             }
-            text.Append("\u041e\u0446\u0435\u043d\u043a\u0430 \u0432 \u0431\u0430\u043b\u043b\u0430\u0445: ").Append(Num(bond.Score)).Append("/100.");
+            text.Append("Балл (позиция по доходности, 0..100): ").Append(Num(bond.Score)).Append(". Балл не участвует в отборе.");
 
             return text.ToString();
         }
