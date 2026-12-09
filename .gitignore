@@ -1,0 +1,10 @@
+# Build outputs
+/MosBondScreener.exe
+/tests/*.exe
+/bin/
+/obj/
+
+# IDE / user files
+.vs/
+*.user
+*.suo
