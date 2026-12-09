@@ -46,7 +46,7 @@ internal static class CouponTest
                     CouponPlanItem item = plan.Items[i];
                     Console.WriteLine(string.Format(
                         culture,
-                        "{0,-16} {1,-12} yield={2,6:N2}% lot={3,8:N0} coupon={4,7:N2} qty={5,6:N0} cost={6,9:N0} annual={7,8:N0} share={8,5:N1}%",
+                        "{0,-16} {1,-12} yield={2,6:N2}% lot={3,8:N0} coupon={4,7:N2} qty={5,6:N0} cost={6,9:N0} annual={7,8:N0} share={8,5:N1}%\n    reason: {9}",
                         item.MonthsText,
                         item.Bond.ShortName,
                         item.Bond.Yield,
@@ -55,19 +55,21 @@ internal static class CouponTest
                         item.Quantity,
                         item.Cost,
                         item.AnnualCoupon,
-                        item.SharePercent));
+                        item.SharePercent,
+                        item.Reason));
 
                     for (int a = 0; a < item.Alternatives.Count; a++)
                     {
                         CouponAlternative alternative = item.Alternatives[a];
                         Console.WriteLine(string.Format(
                             culture,
-                            "    \u21b3 {0,-14} {1,-12} yield={2,6:N2}% delta={3,6:N2} lot={4,8:N0}",
+                            "    \u21b3 {0,-14} {1,-12} yield={2,6:N2}% delta={3,6:N2} lot={4,8:N0}\n      reason: {5}",
                             alternative.MonthsText,
                             alternative.Bond.ShortName,
                             alternative.Yield,
                             alternative.YieldDelta,
-                            alternative.LotPrice));
+                            alternative.LotPrice,
+                            alternative.Reason));
                     }
                 }
 

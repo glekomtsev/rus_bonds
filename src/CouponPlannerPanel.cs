@@ -755,6 +755,11 @@ namespace MosBondScreener
             _grid.Columns["qty"].DefaultCellStyle.ForeColor = Theme.Accent;
             _grid.Columns["cost"].DefaultCellStyle.Font = Theme.FontGridBold;
 
+            // Поясняем, что "Балл" — справочная оценка и не участвует в подборе.
+            _grid.Columns["score"].HeaderCell.ToolTipText =
+                "\u0411\u0430\u043b\u043b \u0431\u0443\u043c\u0430\u0433\u0438 (\u0441\u043f\u0440\u0430\u0432\u043e\u0447\u043d\u043e). \u041d\u0430 \u043f\u043e\u0434\u0431\u043e\u0440 \u0432 \u043f\u043b\u0430\u043d\u0435 \u043d\u0435 \u0432\u043b\u0438\u044f\u0435\u0442.";
+            _grid.Columns["score"].DefaultCellStyle.ForeColor = Theme.Muted;
+
             _grid.CellFormatting += Grid_CellFormatting;
             _grid.CellToolTipTextNeeded += Grid_CellToolTipTextNeeded;
             _grid.CellDoubleClick += Grid_CellDoubleClick;
@@ -1156,7 +1161,7 @@ namespace MosBondScreener
                 "\u041c\u0435\u0441\u044f\u0446\u044b: " + item.MonthsText + "\n" +
                 "\u041b\u043e\u0442 \u0441 \u041d\u041a\u0414: " + item.LotPrice.ToString("N0", Theme.Ru) + " \u20bd\n" +
                 "\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " + (item.Yield > 0 ? item.Yield : item.Bond.Yield).ToString("N2", Theme.Ru) + "%\n" +
-                "\u0411\u0430\u043b\u043b: " + item.Bond.Score.ToString("N1", Theme.Ru) + "/100\n" +
+                "\u0411\u0430\u043b\u043b: " + item.Bond.Score.ToString("N1", Theme.Ru) + "/100 (\u0441\u043f\u0440\u0430\u0432\u043e\u0447\u043d\u043e, \u043d\u0430 \u0432\u044b\u0431\u043e\u0440 \u043d\u0435 \u0432\u043b\u0438\u044f\u0435\u0442)\n" +
                 "\u041f\u0440\u0438\u0447\u0438\u043d\u0430: " + (item.Reason ?? string.Empty);
         }
 

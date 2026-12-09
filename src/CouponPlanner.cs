@@ -13,6 +13,7 @@ namespace MosBondScreener
         public double CouponPerLot { get; set; }
         public string MonthsText { get; set; }
         public double YieldDelta { get; set; }
+        public int MonthsCovered { get; set; }
         public string Reason { get; set; }
 
         public CouponAlternative()
@@ -79,7 +80,7 @@ namespace MosBondScreener
             public int BondsPerUnit;
             public int Units;
             public double CouponPerBond;
-            public double ProfitScore;
+            public double YieldScore;
             public double Yield;
             public double ReturnAnnual;
             public DateTime FirstCoupon;
@@ -143,7 +144,7 @@ namespace MosBondScreener
                 return plan;
             }
 
-            NormalizeProfit(pool);
+            NormalizeScores(pool);
 
             // Для ежемесячных выплат лучше всего 6 полугодовых ОФЗ (2 выплаты за 12 мес.).
             List<Candidate> semiAnnual = new List<Candidate>();
@@ -320,35 +321,24 @@ namespace MosBondScreener
             return months.ToArray();
         }
 
-        private static void NormalizeProfit(List<Candidate> pool)
+        private static void NormalizeScores(List<Candidate> pool)
         {
             double minYield = double.MaxValue;
             double maxYield = double.MinValue;
-            double minReturn = double.MaxValue;
-            double maxReturn = double.MinValue;
-            double minTrades = double.MaxValue;
-            double maxTrades = double.MinValue;
 
             for (int i = 0; i < pool.Count; i++)
             {
                 Candidate c = pool[i];
                 if (c.Yield < minYield) minYield = c.Yield;
                 if (c.Yield > maxYield) maxYield = c.Yield;
-                if (c.ReturnAnnual < minReturn) minReturn = c.ReturnAnnual;
-                if (c.ReturnAnnual > maxReturn) maxReturn = c.ReturnAnnual;
-                double trades = Math.Log(1.0 + Math.Max(0, c.Bond.Trades));
-                if (trades < minTrades) minTrades = trades;
-                if (trades > maxTrades) maxTrades = trades;
             }
 
             for (int i = 0; i < pool.Count; i++)
             {
                 Candidate c = pool[i];
-                double yieldScore = RangeScore(c.Yield, minYield, maxYield);
-                double returnScore = RangeScore(c.ReturnAnnual, minReturn, maxReturn);
-                double trades = Math.Log(1.0 + Math.Max(0, c.Bond.Trades));
-                double liquidityScore = RangeScore(trades, minTrades, maxTrades);
-                c.ProfitScore = 0.60 * yieldScore + 0.30 * returnScore + 0.10 * liquidityScore;
+                // Во время подбора важна только доходность. Никакой
+                // сводный "балл" здесь не считается, чтобы он не влиял на выбор.
+                c.YieldScore = RangeScore(c.Yield, minYield, maxYield);
             }
         }
 
@@ -369,8 +359,10 @@ namespace MosBondScreener
             List<Candidate> sorted = new List<Candidate>(pool);
             sorted.Sort(delegate(Candidate a, Candidate b)
             {
-                int byProfit = b.ProfitScore.CompareTo(a.ProfitScore);
-                if (byProfit != 0) return byProfit;
+                int byYield = b.Yield.CompareTo(a.Yield);
+                if (byYield != 0) return byYield;
+                int byReturn = b.ReturnAnnual.CompareTo(a.ReturnAnnual);
+                if (byReturn != 0) return byReturn;
                 return b.MonthsCovered.CompareTo(a.MonthsCovered);
             });
 
@@ -407,9 +399,11 @@ namespace MosBondScreener
                                                             // Главное - покрыть 12 месяцев; при равном покрытии берём самый доходный ОФЗ.
                     // Предпочитаем полугодовые (2 выплаты за 12 мес.) - 6 бумаг дают ровно 12 месяцев.
                     double cadenceBonus = (c.MonthsCovered == 2) ? 1.0 : 0.0;
+                    // Балл бумаги (вкладка ОФЗ) намеренно НЕ участвует в выборе:
+                    // решают покрытие месяцев, частота выплат и доходность.
                     double score = 100.0 * coveredAfter +
                                    20.0 * cadenceBonus +
-                                   10.0 * c.ProfitScore +
+                                   10.0 * c.YieldScore +
                                    0.5 * balance;
 
                     if (score > bestScore)
@@ -767,8 +761,8 @@ namespace MosBondScreener
                     continue;
                 }
 
-                double rate = add / c.UnitCost;
-                double score = rate * (1.0 + 0.05 * c.ProfitScore);
+                // Распределение лотов тоже не зависит от балла бумаги.
+                double score = add / c.UnitCost;
                 if (score > bestScore)
                 {
                     bestScore = score;
@@ -967,7 +961,7 @@ namespace MosBondScreener
                 {
                     return byYield;
                 }
-                return b.ProfitScore.CompareTo(a.ProfitScore);
+                return b.ReturnAnnual.CompareTo(a.ReturnAnnual);
             });
 
             int take = Math.Min(MaxAlternatives, matches.Count);
@@ -981,6 +975,7 @@ namespace MosBondScreener
                 alternative.LotPrice = c.UnitCost;
                 alternative.CouponPerLot = c.CouponPerBond * c.BondsPerUnit;
                 alternative.MonthsText = MonthsText(c.MonthSet, start);
+                alternative.MonthsCovered = c.MonthsCovered;
                 alternative.YieldDelta = c.Yield - current.Yield;
                 alternative.Reason = BuildAlternativeReason(current, c, alternative.YieldDelta);
                 result.Add(alternative);
@@ -996,7 +991,11 @@ namespace MosBondScreener
                 return string.Empty;
             }
 
-            double bestAltYield = double.MinValue;
+            string months = selected.MonthSet == null
+                ? string.Empty
+                : MonthsText(selected.MonthSet, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1));
+
+            CouponAlternative bestAlt = null;
             for (int i = 0; alternatives != null && i < alternatives.Count; i++)
             {
                 CouponAlternative alt = alternatives[i];
@@ -1004,24 +1003,32 @@ namespace MosBondScreener
                 {
                     continue;
                 }
-                if (alt.Yield > bestAltYield)
+                if (bestAlt == null || alt.Yield > bestAlt.Yield)
                 {
-                    bestAltYield = alt.Yield;
+                    bestAlt = alt;
                 }
             }
 
-            bool hasHigherYieldAlt = alternatives != null && alternatives.Count > 0 && bestAltYield > selected.Yield + 0.005;
-            string months = selected.MonthSet == null ? string.Empty : MonthsText(selected.MonthSet, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1));
+            bool hasHigherYieldAlt = bestAlt != null && bestAlt.Yield > selected.Yield + 0.005;
+            string payouts = selected.MonthsCovered.ToString(CultureInfo.InvariantCulture);
 
             if (!hasHigherYieldAlt)
             {
-                return "Выбрана: лучшая доходность среди ОФЗ с выплатами в эти месяцы (" + months + ").";
+                return "Выбрана: лучшая доходность среди ОФЗ с выплатами в эти месяцы (" + months +
+                       ") и ровное покрытие года (" + payouts +
+                       " выплаты в год). Балл бумаги (2-я колонка на вкладке ОФЗ) — справочный, на выбор не влияет.";
             }
 
-            double diff = bestAltYield - selected.Yield;
-            return "Выбрана: покрывает " + months + ". Есть доходнее на " +
-                   diff.ToString("N2", Theme.Ru) +
-                   " п.п., но у этой бумаги выше итоговый балл отбора (доходность + доход к погашению + ликвидность).";
+            double diff = bestAlt.Yield - selected.Yield;
+            string why = bestAlt.MonthsCovered > selected.MonthsCovered
+                ? "у альтернативы " + bestAlt.MonthsCovered.ToString(CultureInfo.InvariantCulture) +
+                  " выплат в год вместо " + payouts + ", из-за чего купоны ложились бы неравномерно"
+                : "у выбранной удачнее сочетание месяцев и частоты выплат";
+
+            return "Выбрана: покрывает " + months + " ровно " + payouts +
+                   " выплатами в год — это даёт равные купоны. Есть доходнее на " +
+                   diff.ToString("N2", Theme.Ru) + " п.п., но " + why +
+                   ". Балл бумаги (2-я колонка на вкладке ОФЗ) не учитывается.";
         }
 
         private static string BuildAlternativeReason(Candidate selected, Candidate alternative, double yieldDelta)
@@ -1033,9 +1040,13 @@ namespace MosBondScreener
 
             if (yieldDelta > 0.005)
             {
+                string why = alternative.MonthsCovered > selected.MonthsCovered
+                    ? "но у неё " + alternative.MonthsCovered.ToString(CultureInfo.InvariantCulture) +
+                      " выплат в год вместо " + selected.MonthsCovered.ToString(CultureInfo.InvariantCulture) +
+                      ", поэтому купоны распределялись бы менее равномерно"
+                    : "но выбранная даёт более ровное покрытие года";
                 return "Не выбрана: доходность выше на " +
-                       yieldDelta.ToString("N2", Theme.Ru) +
-                       " п.п., но уступает выбранной по итоговому баллу отбора (доход/ликвидность) или не попала в финальный набор.";
+                       yieldDelta.ToString("N2", Theme.Ru) + " п.п., " + why + ". Балл не учитывается.";
             }
 
             if (yieldDelta < -0.005)
@@ -1045,7 +1056,7 @@ namespace MosBondScreener
                        " п.п. при тех же месяцах выплат.";
             }
 
-            return "Не выбрана: доходность примерно такая же; алгоритм выбрал другую бумагу по суммарному баллу.";
+            return "Не выбрана: доходность примерно такая же; выбрана бумага с более ровным покрытием года.";
         }
 
         private static bool CoversAllMonths(Candidate candidate, int[] months)
