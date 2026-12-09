@@ -747,6 +747,7 @@ namespace MosBondScreener
             AddColumn("annual", "\u041a\u0443\u043f\u043e\u043d/\u0433\u043e\u0434, \u20bd", 160, DataGridViewContentAlignment.MiddleRight);
             AddColumn("share", "\u0414\u043e\u043b\u044f", 110, DataGridViewContentAlignment.MiddleRight);
             AddColumn("score", "\u0411\u0430\u043b\u043b", 90, DataGridViewContentAlignment.MiddleRight);
+            AddColumn("reason", "\u041f\u043e\u0447\u0435\u043c\u0443 \u044d\u0442\u0430 / \u043f\u043e\u0447\u0435\u043c\u0443 \u043d\u0435\u0442", 360, DataGridViewContentAlignment.MiddleLeft);
 
             _grid.Columns["months"].DefaultCellStyle.ForeColor = Theme.Cyan;
             _grid.Columns["name"].DefaultCellStyle.Font = Theme.FontGridBold;
@@ -870,6 +871,7 @@ namespace MosBondScreener
             row.Cells["annual"].Value = item.AnnualCoupon;
             row.Cells["share"].Value = item.SharePercent;
             row.Cells["score"].Value = item.Bond.Score;
+            row.Cells["reason"].Value = item.Reason;
 
             GridRowInfo info = new GridRowInfo();
             info.Item = item;
@@ -890,6 +892,7 @@ namespace MosBondScreener
             row.Cells["coupon"].Value = alternative.CouponPerLot;
             row.Cells["yield"].Value = alternative.Yield;
             row.Cells["delta"].Value = alternative.YieldDelta;
+            row.Cells["reason"].Value = alternative.Reason;
 
             // Альтернативы — вспомогательные строки: показываем их приглушённо,
             // чтобы визуально не путать с бумагами, уже входящими в портфель.
@@ -899,6 +902,7 @@ namespace MosBondScreener
             row.Cells["name"].Style.Font = Theme.FontGrid;
             row.Cells["name"].Style.ForeColor = Theme.Muted;
             row.Cells["delta"].Style.Font = Theme.FontGrid;
+            row.Cells["reason"].Style.ForeColor = Theme.Muted;
 
             GridRowInfo info = new GridRowInfo();
             info.Item = owner;
@@ -1135,6 +1139,7 @@ namespace MosBondScreener
                     "\u041c\u0435\u0441\u044f\u0446\u044b: " + alternative.MonthsText + "\n" +
                     "\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " + alternative.Yield.ToString("N2", Theme.Ru) + "% (" + deltaText + " \u043a \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0439)\n" +
                     "\u0426\u0435\u043d\u0430: " + alternative.Price.ToString("N2", Theme.Ru) + "%  \u00b7  \u043b\u043e\u0442: " + alternative.LotPrice.ToString("N0", Theme.Ru) + " \u20bd\n" +
+                    "\u041f\u0440\u0438\u0447\u0438\u043d\u0430: " + (alternative.Reason ?? string.Empty) + "\n" +
                     "\u0414\u0432\u043e\u0439\u043d\u043e\u0439 \u043a\u043b\u0438\u043a \u2014 \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u043d\u0430 MOEX";
                 return;
             }
@@ -1151,7 +1156,8 @@ namespace MosBondScreener
                 "\u041c\u0435\u0441\u044f\u0446\u044b: " + item.MonthsText + "\n" +
                 "\u041b\u043e\u0442 \u0441 \u041d\u041a\u0414: " + item.LotPrice.ToString("N0", Theme.Ru) + " \u20bd\n" +
                 "\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " + (item.Yield > 0 ? item.Yield : item.Bond.Yield).ToString("N2", Theme.Ru) + "%\n" +
-                "\u0411\u0430\u043b\u043b: " + item.Bond.Score.ToString("N1", Theme.Ru) + "/100";
+                "\u0411\u0430\u043b\u043b: " + item.Bond.Score.ToString("N1", Theme.Ru) + "/100\n" +
+                "\u041f\u0440\u0438\u0447\u0438\u043d\u0430: " + (item.Reason ?? string.Empty);
         }
 
         private void Grid_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
@@ -1207,33 +1213,25 @@ namespace MosBondScreener
                 {
                     using (StreamWriter writer = new StreamWriter(dialog.FileName, false, new UTF8Encoding(true)))
                     {
-                        writer.WriteLine("\u041c\u0435\u0441\u044f\u0446\u044b;\u0411\u0443\u043c\u0430\u0433\u0430;ISIN;\u0426\u0435\u043d\u0430, %;\u041b\u043e\u0442, \u20bd;\u041a\u0443\u043f\u043e\u043d, \u20bd;\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c, %;\u041a\u043e\u043b-\u0432\u043e;\u0421\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c, \u20bd;\u041a\u0443\u043f\u043e\u043d/\u0433\u043e\u0434, \u20bd;\u0414\u043e\u043b\u044f, %");
+                        writer.WriteLine("\u041c\u0435\u0441\u044f\u0446\u044b;\u0411\u0443\u043c\u0430\u0433\u0430;ISIN;\u0426\u0435\u043d\u0430, %;\u041b\u043e\u0442, \u20bd;\u041a\u0443\u043f\u043e\u043d, \u20bd;\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c, %;\u0414\u0435\u043b\u044c\u0442\u0430, \u043f.\u043f.;\u041a\u043e\u043b-\u0432\u043e;\u0421\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c, \u20bd;\u041a\u0443\u043f\u043e\u043d/\u0433\u043e\u0434, \u20bd;\u0414\u043e\u043b\u044f, %;\u041f\u0440\u0438\u0447\u0438\u043d\u0430");
 
                         for (int i = 0; i < _plan.Items.Count; i++)
                         {
                             CouponPlanItem item = _plan.Items[i];
-                            writer.Write(EscapeCsv(item.MonthsText));
-                            writer.Write(';');
-                            writer.Write(EscapeCsv(item.Bond.ShortName));
-                            writer.Write(';');
-                            writer.Write(EscapeCsv(item.Bond.Isin));
-                            writer.Write(';');
-                            writer.Write(item.Bond.Price.ToString("N2", Theme.Ru));
-                            writer.Write(';');
-                            writer.Write(item.LotPrice.ToString("N0", Theme.Ru));
-                            writer.Write(';');
-                            writer.Write(item.CouponPerLot.ToString("N2", Theme.Ru));
-                            writer.Write(';');
-                            writer.Write(item.Bond.Yield.ToString("N2", Theme.Ru));
-                            writer.Write(';');
-                            writer.Write(item.Quantity.ToString(CultureInfo.InvariantCulture));
-                            writer.Write(';');
-                            writer.Write(item.Cost.ToString("N0", Theme.Ru));
-                            writer.Write(';');
-                            writer.Write(item.AnnualCoupon.ToString("N0", Theme.Ru));
-                            writer.Write(';');
-                            writer.Write(item.SharePercent.ToString("N1", Theme.Ru));
-                            writer.WriteLine();
+                            WriteCsvRow(writer, item.MonthsText, item.Bond.ShortName, item.Bond.Isin, item.Bond.Price,
+                                item.LotPrice, item.CouponPerLot, item.Yield > 0 ? item.Yield : item.Bond.Yield, null,
+                                item.Quantity, item.Cost, item.AnnualCoupon, item.SharePercent, item.Reason);
+
+                            if (item.Alternatives != null)
+                            {
+                                for (int a = 0; a < item.Alternatives.Count; a++)
+                                {
+                                    CouponAlternative alt = item.Alternatives[a];
+                                    WriteCsvRow(writer, alt.MonthsText, "  \u21b3 " + alt.Bond.ShortName, alt.Bond.Isin, alt.Price,
+                                        alt.LotPrice, alt.CouponPerLot, alt.Yield, alt.YieldDelta,
+                                        0, 0, 0, 0, alt.Reason);
+                                }
+                            }
                         }
 
                         writer.WriteLine();
@@ -1264,6 +1262,50 @@ namespace MosBondScreener
                         MessageBoxIcon.Error);
                 }
             }
+        }
+
+        private static void WriteCsvRow(
+            StreamWriter writer,
+            string months,
+            string name,
+            string isin,
+            double price,
+            double lotPrice,
+            double coupon,
+            double yield,
+            double? delta,
+            int qty,
+            double cost,
+            double annual,
+            double share,
+            string reason)
+        {
+            writer.Write(EscapeCsv(months));
+            writer.Write(';');
+            writer.Write(EscapeCsv(name));
+            writer.Write(';');
+            writer.Write(EscapeCsv(isin));
+            writer.Write(';');
+            writer.Write(price.ToString("N2", Theme.Ru));
+            writer.Write(';');
+            writer.Write(lotPrice.ToString("N0", Theme.Ru));
+            writer.Write(';');
+            writer.Write(coupon.ToString("N2", Theme.Ru));
+            writer.Write(';');
+            writer.Write(yield.ToString("N2", Theme.Ru));
+            writer.Write(';');
+            writer.Write(delta.HasValue ? delta.Value.ToString("N2", Theme.Ru) : string.Empty);
+            writer.Write(';');
+            writer.Write(qty > 0 ? qty.ToString(CultureInfo.InvariantCulture) : string.Empty);
+            writer.Write(';');
+            writer.Write(cost > 0 ? cost.ToString("N0", Theme.Ru) : string.Empty);
+            writer.Write(';');
+            writer.Write(annual > 0 ? annual.ToString("N0", Theme.Ru) : string.Empty);
+            writer.Write(';');
+            writer.Write(share > 0 ? share.ToString("N1", Theme.Ru) : string.Empty);
+            writer.Write(';');
+            writer.Write(EscapeCsv(reason));
+            writer.WriteLine();
         }
 
         private static string EscapeCsv(string text)

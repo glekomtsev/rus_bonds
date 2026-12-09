@@ -13,10 +13,12 @@ namespace MosBondScreener
         public double CouponPerLot { get; set; }
         public string MonthsText { get; set; }
         public double YieldDelta { get; set; }
+        public string Reason { get; set; }
 
         public CouponAlternative()
         {
             MonthsText = string.Empty;
+            Reason = string.Empty;
         }
     }
 
@@ -32,12 +34,14 @@ namespace MosBondScreener
         public double AnnualCoupon { get; set; }
         public double SharePercent { get; set; }
         public double Yield { get; set; }
+        public string Reason { get; set; }
         public List<CouponAlternative> Alternatives { get; set; }
 
         public CouponPlanItem()
         {
             MonthsText = string.Empty;
             PaymentsPerYear = 0;
+            Reason = string.Empty;
             Alternatives = new List<CouponAlternative>();
         }
     }
@@ -820,6 +824,7 @@ namespace MosBondScreener
                 item.MonthsText = MonthsText(c.MonthSet, start);
                 item.Yield = c.Yield;
                 item.Alternatives = BuildAlternatives(c, selected, pool, start);
+                item.Reason = BuildSelectionReason(c, item.Alternatives);
 
                 for (int m = 0; m < HorizonMonths; m++)
                 {
@@ -977,10 +982,70 @@ namespace MosBondScreener
                 alternative.CouponPerLot = c.CouponPerBond * c.BondsPerUnit;
                 alternative.MonthsText = MonthsText(c.MonthSet, start);
                 alternative.YieldDelta = c.Yield - current.Yield;
+                alternative.Reason = BuildAlternativeReason(current, c, alternative.YieldDelta);
                 result.Add(alternative);
             }
 
             return result;
+        }
+
+        private static string BuildSelectionReason(Candidate selected, List<CouponAlternative> alternatives)
+        {
+            if (selected == null)
+            {
+                return string.Empty;
+            }
+
+            double bestAltYield = double.MinValue;
+            for (int i = 0; alternatives != null && i < alternatives.Count; i++)
+            {
+                CouponAlternative alt = alternatives[i];
+                if (alt == null)
+                {
+                    continue;
+                }
+                if (alt.Yield > bestAltYield)
+                {
+                    bestAltYield = alt.Yield;
+                }
+            }
+
+            bool hasHigherYieldAlt = alternatives != null && alternatives.Count > 0 && bestAltYield > selected.Yield + 0.005;
+            string months = selected.MonthSet == null ? string.Empty : MonthsText(selected.MonthSet, new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1));
+
+            if (!hasHigherYieldAlt)
+            {
+                return "Выбрана: лучшая доходность среди ОФЗ с выплатами в эти месяцы (" + months + ").";
+            }
+
+            double diff = bestAltYield - selected.Yield;
+            return "Выбрана: покрывает " + months + ". Есть доходнее на " +
+                   diff.ToString("N2", Theme.Ru) +
+                   " п.п., но у этой бумаги выше итоговый балл отбора (доходность + доход к погашению + ликвидность).";
+        }
+
+        private static string BuildAlternativeReason(Candidate selected, Candidate alternative, double yieldDelta)
+        {
+            if (selected == null || alternative == null)
+            {
+                return string.Empty;
+            }
+
+            if (yieldDelta > 0.005)
+            {
+                return "Не выбрана: доходность выше на " +
+                       yieldDelta.ToString("N2", Theme.Ru) +
+                       " п.п., но уступает выбранной по итоговому баллу отбора (доход/ликвидность) или не попала в финальный набор.";
+            }
+
+            if (yieldDelta < -0.005)
+            {
+                return "Не выбрана: доходность ниже на " +
+                       Math.Abs(yieldDelta).ToString("N2", Theme.Ru) +
+                       " п.п. при тех же месяцах выплат.";
+            }
+
+            return "Не выбрана: доходность примерно такая же; алгоритм выбрал другую бумагу по суммарному баллу.";
         }
 
         private static bool CoversAllMonths(Candidate candidate, int[] months)
