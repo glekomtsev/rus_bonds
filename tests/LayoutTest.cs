@@ -23,6 +23,9 @@ internal static class LayoutTest
         {
             Console.WriteLine("CHART LABEL HEIGHT INSUFFICIENT");
         }
+        List<Bond> bonds = LoadCachedBonds();
+        Console.WriteLine("cached bonds=" + (bonds == null ? 0 : bonds.Count));
+
         Size[] sizes = new Size[]
         {
             new Size(1560, 900),
@@ -40,11 +43,16 @@ internal static class LayoutTest
 
                 CouponPlannerPanel panel = new CouponPlannerPanel();
                 panel.Dock = DockStyle.Fill;
+                if (bonds != null && bonds.Count > 0)
+                {
+                    panel.SetBonds(bonds);
+                }
                 form.Controls.Add(panel);
                 form.CreateControl();
                 form.Show();
                 Application.DoEvents();
 
+                Console.WriteLine("planItems=" + panel.SelectedCount);
                 int clipped = 0;
                 Walk(panel, ref clipped);
                 Console.WriteLine("clippedLabels=" + clipped);
@@ -54,11 +62,31 @@ internal static class LayoutTest
         }
     }
 
+    private static List<Bond> LoadCachedBonds()
+    {
+        try
+        {
+            using (IssClient client = new IssClient())
+            {
+                BondCache cache = client.LoadCachedBoard("TQOB", BondSection.Ofz);
+                return cache == null ? null : cache.Bonds;
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static void Walk(Control parent, ref int clipped)
     {
         for (int i = 0; i < parent.Controls.Count; i++)
         {
             Control child = parent.Controls[i];
+            if (!child.Visible)
+            {
+                continue;
+            }
             Label label = child as Label;
             if (label != null && label.Text.Length > 0)
             {

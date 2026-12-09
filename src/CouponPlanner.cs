@@ -4,6 +4,22 @@ using System.Globalization;
 
 namespace MosBondScreener
 {
+    internal sealed class CouponAlternative
+    {
+        public Bond Bond { get; set; }
+        public double Yield { get; set; }
+        public double Price { get; set; }
+        public double LotPrice { get; set; }
+        public double CouponPerLot { get; set; }
+        public string MonthsText { get; set; }
+        public double YieldDelta { get; set; }
+
+        public CouponAlternative()
+        {
+            MonthsText = string.Empty;
+        }
+    }
+
     internal sealed class CouponPlanItem
     {
         public Bond Bond { get; set; }
@@ -15,11 +31,14 @@ namespace MosBondScreener
         public double Cost { get; set; }
         public double AnnualCoupon { get; set; }
         public double SharePercent { get; set; }
+        public double Yield { get; set; }
+        public List<CouponAlternative> Alternatives { get; set; }
 
         public CouponPlanItem()
         {
             MonthsText = string.Empty;
             PaymentsPerYear = 0;
+            Alternatives = new List<CouponAlternative>();
         }
     }
 
@@ -68,6 +87,7 @@ namespace MosBondScreener
         private const int ShortlistSize = 40;
         private const int MaxAllocationSteps = 240;
         private const int HorizonMonths = 12;
+        private const int MaxAlternatives = 4;
 
         private static readonly string[] MonthTitles = new string[]
         {
@@ -155,7 +175,7 @@ namespace MosBondScreener
             }
 
             Allocate(selected, budget);
-            FillPlan(plan, selected, start, pool.Count, budget);
+            FillPlan(plan, selected, pool, start, budget);
             return plan;
         }
 
@@ -775,10 +795,11 @@ namespace MosBondScreener
         private static void FillPlan(
             CouponPlan plan,
             List<Candidate> selected,
+            List<Candidate> pool,
             DateTime start,
-            int candidateCount,
             double budget)
         {
+            int candidateCount = pool == null ? 0 : pool.Count;
             double[] rolling = new double[HorizonMonths];
             double spent = 0;
             double minBudget = 0;
@@ -797,6 +818,8 @@ namespace MosBondScreener
                 item.Cost = c.Units * c.UnitCost;
                 item.AnnualCoupon = Sum(c.UnitCoupons) * c.Units;
                 item.MonthsText = MonthsText(c.MonthSet, start);
+                item.Yield = c.Yield;
+                item.Alternatives = BuildAlternatives(c, selected, pool, start);
 
                 for (int m = 0; m < HorizonMonths; m++)
                 {
@@ -893,6 +916,97 @@ namespace MosBondScreener
                 result.Add(MonthNameShort(calendarMonth));
             }
             return string.Join(", ", result.ToArray());
+        }
+
+        /// <summary>
+        /// Подбирает альтернативы к выбранной бумаге: другие ОФЗ, которые дают
+        /// выплаты в те же месяцы. Сортировка — по убыванию доходности, поэтому
+        /// сверху оказываются бумаги, которые могут заменить выбранную с выгодой.
+        /// </summary>
+        private static List<CouponAlternative> BuildAlternatives(
+            Candidate current,
+            List<Candidate> selected,
+            List<Candidate> pool,
+            DateTime start)
+        {
+            List<CouponAlternative> result = new List<CouponAlternative>();
+            if (current == null || pool == null || current.MonthSet == null)
+            {
+                return result;
+            }
+
+            List<Candidate> matches = new List<Candidate>();
+            for (int i = 0; i < pool.Count; i++)
+            {
+                Candidate c = pool[i];
+                if (c == null || ReferenceEquals(c, current))
+                {
+                    continue;
+                }
+                // Не предлагаем в качестве альтернативы бумагу, которая уже
+                // вошла в план на другой месяц.
+                if (IsSelected(selected, c))
+                {
+                    continue;
+                }
+                if (CoversAllMonths(c, current.MonthSet))
+                {
+                    matches.Add(c);
+                }
+            }
+
+            matches.Sort(delegate(Candidate a, Candidate b)
+            {
+                int byYield = b.Yield.CompareTo(a.Yield);
+                if (byYield != 0)
+                {
+                    return byYield;
+                }
+                return b.ProfitScore.CompareTo(a.ProfitScore);
+            });
+
+            int take = Math.Min(MaxAlternatives, matches.Count);
+            for (int i = 0; i < take; i++)
+            {
+                Candidate c = matches[i];
+                CouponAlternative alternative = new CouponAlternative();
+                alternative.Bond = c.Bond;
+                alternative.Yield = c.Yield;
+                alternative.Price = c.Bond.Price;
+                alternative.LotPrice = c.UnitCost;
+                alternative.CouponPerLot = c.CouponPerBond * c.BondsPerUnit;
+                alternative.MonthsText = MonthsText(c.MonthSet, start);
+                alternative.YieldDelta = c.Yield - current.Yield;
+                result.Add(alternative);
+            }
+
+            return result;
+        }
+
+        private static bool CoversAllMonths(Candidate candidate, int[] months)
+        {
+            if (candidate == null || candidate.MonthSet == null || months == null || months.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < months.Length; i++)
+            {
+                bool found = false;
+                for (int j = 0; j < candidate.MonthSet.Length; j++)
+                {
+                    if (candidate.MonthSet[j] == months[i])
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static int MonthOffset(DateTime date, DateTime today)

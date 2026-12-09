@@ -259,11 +259,18 @@ namespace MosBondScreener
         private readonly Label _footerLabel;
         private readonly ModernButton _exportButton;
 
-        private readonly List<CouponPlanItem> _rowItems;
+        private readonly List<GridRowInfo> _rowInfos;
 
         private readonly DarkScrollBar _verticalScroll;
         private readonly DarkScrollBar _horizontalScroll;
         private bool _updatingScroll;
+
+        private sealed class GridRowInfo
+        {
+            public CouponPlanItem Item;
+            public CouponAlternative Alternative;
+            public Bond Bond;
+        }
 
         public event EventHandler<BondEventArgs> OpenBondRequested;
         public event EventHandler PlanChanged;
@@ -272,7 +279,7 @@ namespace MosBondScreener
         {
             _bonds = new List<Bond>();
             _plan = null;
-            _rowItems = new List<CouponPlanItem>();
+            _rowInfos = new List<GridRowInfo>();
 
             DoubleBuffered = true;
             BackColor = Theme.Bg;
@@ -734,6 +741,7 @@ namespace MosBondScreener
             AddColumn("lot", "\u041b\u043e\u0442, \u20bd", 130, DataGridViewContentAlignment.MiddleRight);
             AddColumn("coupon", "\u041a\u0443\u043f\u043e\u043d, \u20bd", 130, DataGridViewContentAlignment.MiddleRight);
             AddColumn("yield", "\u0414\u043e\u0445\u043e\u0434\u043d., %", 120, DataGridViewContentAlignment.MiddleRight);
+            AddColumn("delta", "\u0394 \u043a \u0432\u044b\u0431\u0440., \u043f.\u043f.", 132, DataGridViewContentAlignment.MiddleRight);
             AddColumn("qty", "\u041a\u043e\u043b-\u0432\u043e", 110, DataGridViewContentAlignment.MiddleRight);
             AddColumn("cost", "\u0421\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c, \u20bd", 160, DataGridViewContentAlignment.MiddleRight);
             AddColumn("annual", "\u041a\u0443\u043f\u043e\u043d/\u0433\u043e\u0434, \u20bd", 160, DataGridViewContentAlignment.MiddleRight);
@@ -816,7 +824,7 @@ namespace MosBondScreener
 
         private void FillGrid()
         {
-            _rowItems.Clear();
+            _rowInfos.Clear();
             _grid.Rows.Clear();
 
             if (_plan == null || _plan.Items.Count == 0)
@@ -832,30 +840,76 @@ namespace MosBondScreener
             for (int i = 0; i < _plan.Items.Count; i++)
             {
                 CouponPlanItem item = _plan.Items[i];
-                int index = _grid.Rows.Add();
-                DataGridViewRow row = _grid.Rows[index];
-                row.Tag = item;
-                row.Cells["months"].Value = item.MonthsText;
-                row.Cells["name"].Value = item.Bond.ShortName;
-                row.Cells["isin"].Value = item.Bond.Isin;
-                row.Cells["price"].Value = item.Bond.Price;
-                row.Cells["lot"].Value = item.LotPrice;
-                row.Cells["coupon"].Value = item.CouponPerLot;
-                row.Cells["yield"].Value = item.Bond.Yield;
-                row.Cells["qty"].Value = item.Quantity;
-                row.Cells["cost"].Value = item.Cost;
-                row.Cells["annual"].Value = item.AnnualCoupon;
-                row.Cells["share"].Value = item.SharePercent;
-                row.Cells["score"].Value = item.Bond.Score;
-                _rowItems.Add(item);
+                AddPlanRow(item);
+                if (item.Alternatives != null)
+                {
+                    for (int a = 0; a < item.Alternatives.Count; a++)
+                    {
+                        AddAlternativeRow(item, item.Alternatives[a]);
+                    }
+                }
             }
 
             UpdateScrollBars();
         }
 
+        private void AddPlanRow(CouponPlanItem item)
+        {
+            int index = _grid.Rows.Add();
+            DataGridViewRow row = _grid.Rows[index];
+            row.Tag = item;
+            row.Cells["months"].Value = item.MonthsText;
+            row.Cells["name"].Value = item.Bond.ShortName;
+            row.Cells["isin"].Value = item.Bond.Isin;
+            row.Cells["price"].Value = item.Bond.Price;
+            row.Cells["lot"].Value = item.LotPrice;
+            row.Cells["coupon"].Value = item.CouponPerLot;
+            row.Cells["yield"].Value = item.Yield > 0 ? item.Yield : item.Bond.Yield;
+            row.Cells["qty"].Value = item.Quantity;
+            row.Cells["cost"].Value = item.Cost;
+            row.Cells["annual"].Value = item.AnnualCoupon;
+            row.Cells["share"].Value = item.SharePercent;
+            row.Cells["score"].Value = item.Bond.Score;
+
+            GridRowInfo info = new GridRowInfo();
+            info.Item = item;
+            info.Bond = item.Bond;
+            _rowInfos.Add(info);
+        }
+
+        private void AddAlternativeRow(CouponPlanItem owner, CouponAlternative alternative)
+        {
+            int index = _grid.Rows.Add();
+            DataGridViewRow row = _grid.Rows[index];
+            row.Tag = alternative;
+            row.Cells["months"].Value = alternative.MonthsText;
+            row.Cells["name"].Value = "\u21b3 " + alternative.Bond.ShortName;
+            row.Cells["isin"].Value = alternative.Bond.Isin;
+            row.Cells["price"].Value = alternative.Price;
+            row.Cells["lot"].Value = alternative.LotPrice;
+            row.Cells["coupon"].Value = alternative.CouponPerLot;
+            row.Cells["yield"].Value = alternative.Yield;
+            row.Cells["delta"].Value = alternative.YieldDelta;
+
+            // Альтернативы — вспомогательные строки: показываем их приглушённо,
+            // чтобы визуально не путать с бумагами, уже входящими в портфель.
+            row.DefaultCellStyle.ForeColor = Theme.Muted;
+            row.DefaultCellStyle.BackColor = Theme.Bg2;
+            row.DefaultCellStyle.SelectionBackColor = Color.FromArgb(28, 44, 66);
+            row.Cells["name"].Style.Font = Theme.FontGrid;
+            row.Cells["name"].Style.ForeColor = Theme.Muted;
+            row.Cells["delta"].Style.Font = Theme.FontGrid;
+
+            GridRowInfo info = new GridRowInfo();
+            info.Item = owner;
+            info.Alternative = alternative;
+            info.Bond = alternative.Bond;
+            _rowInfos.Add(info);
+        }
+
         private void ClearGrid()
         {
-            _rowItems.Clear();
+            _rowInfos.Clear();
             _grid.Rows.Clear();
             UpdateScrollBars();
         }
@@ -947,6 +1001,19 @@ namespace MosBondScreener
                 FormatMoney0(_plan.Spent),
                 FormatMoney0(_plan.AnnualIncome));
 
+            int alternatives = 0;
+            for (int i = 0; i < _plan.Items.Count; i++)
+            {
+                if (_plan.Items[i].Alternatives != null)
+                {
+                    alternatives += _plan.Items[i].Alternatives.Count;
+                }
+            }
+            if (alternatives > 0)
+            {
+                totals += "  \u00b7  \u21b3 \u2014 \u0430\u043b\u044c\u0442\u0435\u0440\u043d\u0430\u0442\u0438\u0432\u044b \u043f\u043e \u0442\u0435\u043c \u0436\u0435 \u043c\u0435\u0441\u044f\u0446\u0430\u043c";
+            }
+
             if (!string.IsNullOrEmpty(_plan.Warning))
             {
                 _footerLabel.Text = "\u26a0 " + _plan.Warning + "  \u00b7  " + totals;
@@ -999,6 +1066,26 @@ namespace MosBondScreener
                 e.Value = number > 0 ? number.ToString("N2", Theme.Ru) + "%" : "\u2014";
                 e.FormattingApplied = true;
             }
+            else if (name == "delta")
+            {
+                double delta = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                if (delta > 0.005)
+                {
+                    e.Value = "+" + delta.ToString("N2", Theme.Ru);
+                    e.CellStyle.ForeColor = Theme.Green;
+                }
+                else if (delta < -0.005)
+                {
+                    e.Value = "\u2212" + Math.Abs(delta).ToString("N2", Theme.Ru);
+                    e.CellStyle.ForeColor = Theme.Orange;
+                }
+                else
+                {
+                    e.Value = "0.00";
+                    e.CellStyle.ForeColor = Theme.Muted;
+                }
+                e.FormattingApplied = true;
+            }
             else if (name == "qty")
             {
                 int qty = Convert.ToInt32(value, CultureInfo.InvariantCulture);
@@ -1023,33 +1110,61 @@ namespace MosBondScreener
 
         private void Grid_CellToolTipTextNeeded(object sender, DataGridViewCellToolTipTextNeededEventArgs e)
         {
-            if (e.RowIndex < 0 || e.RowIndex >= _rowItems.Count)
+            if (e.RowIndex < 0 || e.RowIndex >= _rowInfos.Count)
             {
                 return;
             }
 
-            CouponPlanItem item = _rowItems[e.RowIndex];
-            string text =
+            GridRowInfo info = _rowInfos[e.RowIndex];
+            if (info == null)
+            {
+                return;
+            }
+
+            if (info.Alternative != null)
+            {
+                CouponAlternative alternative = info.Alternative;
+                double delta = alternative.YieldDelta;
+                string sign = delta > 0.005 ? "+" : (delta < -0.005 ? "\u2212" : string.Empty);
+                string deltaText = sign.Length == 0
+                    ? "\u0431\u0435\u0437 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u044f"
+                    : sign + Math.Abs(delta).ToString("N2", Theme.Ru) + " \u043f.\u043f.";
+
+                e.ToolTipText =
+                    "\u0410\u043b\u044c\u0442\u0435\u0440\u043d\u0430\u0442\u0438\u0432\u0430: " + alternative.Bond.ShortName + "\n" +
+                    "\u041c\u0435\u0441\u044f\u0446\u044b: " + alternative.MonthsText + "\n" +
+                    "\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " + alternative.Yield.ToString("N2", Theme.Ru) + "% (" + deltaText + " \u043a \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u043e\u0439)\n" +
+                    "\u0426\u0435\u043d\u0430: " + alternative.Price.ToString("N2", Theme.Ru) + "%  \u00b7  \u043b\u043e\u0442: " + alternative.LotPrice.ToString("N0", Theme.Ru) + " \u20bd\n" +
+                    "\u0414\u0432\u043e\u0439\u043d\u043e\u0439 \u043a\u043b\u0438\u043a \u2014 \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u043d\u0430 MOEX";
+                return;
+            }
+
+            CouponPlanItem item = info.Item;
+            if (item == null)
+            {
+                return;
+            }
+
+            e.ToolTipText =
                 "\u041a\u0443\u043f\u043e\u043d: " + item.CouponPerLot.ToString("N2", Theme.Ru) + " \u20bd \u00d7 " +
                 item.PaymentsPerYear.ToString(CultureInfo.InvariantCulture) + " \u0432 \u0433\u043e\u0434\n" +
                 "\u041c\u0435\u0441\u044f\u0446\u044b: " + item.MonthsText + "\n" +
                 "\u041b\u043e\u0442 \u0441 \u041d\u041a\u0414: " + item.LotPrice.ToString("N0", Theme.Ru) + " \u20bd\n" +
-                "\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " + item.Bond.Yield.ToString("N2", Theme.Ru) + "%\n" +
+                "\u0414\u043e\u0445\u043e\u0434\u043d\u043e\u0441\u0442\u044c: " + (item.Yield > 0 ? item.Yield : item.Bond.Yield).ToString("N2", Theme.Ru) + "%\n" +
                 "\u0411\u0430\u043b\u043b: " + item.Bond.Score.ToString("N1", Theme.Ru) + "/100";
-            e.ToolTipText = text;
         }
 
         private void Grid_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
         {
-            if (e.RowIndex < 0 || e.RowIndex >= _rowItems.Count)
+            if (e.RowIndex < 0 || e.RowIndex >= _rowInfos.Count)
             {
                 return;
             }
 
-            CouponPlanItem item = _rowItems[e.RowIndex];
-            if (item != null && item.Bond != null && OpenBondRequested != null)
+            GridRowInfo info = _rowInfos[e.RowIndex];
+            if (info != null && info.Bond != null && OpenBondRequested != null)
             {
-                OpenBondRequested(this, new BondEventArgs(item.Bond, 0, 0, 0, 0, string.Empty));
+                OpenBondRequested(this, new BondEventArgs(info.Bond, 0, 0, 0, 0, string.Empty));
             }
         }
 

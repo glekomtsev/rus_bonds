@@ -56,6 +56,19 @@ internal static class CouponTest
                         item.Cost,
                         item.AnnualCoupon,
                         item.SharePercent));
+
+                    for (int a = 0; a < item.Alternatives.Count; a++)
+                    {
+                        CouponAlternative alternative = item.Alternatives[a];
+                        Console.WriteLine(string.Format(
+                            culture,
+                            "    \u21b3 {0,-14} {1,-12} yield={2,6:N2}% delta={3,6:N2} lot={4,8:N0}",
+                            alternative.MonthsText,
+                            alternative.Bond.ShortName,
+                            alternative.Yield,
+                            alternative.YieldDelta,
+                            alternative.LotPrice));
+                    }
                 }
 
                 Console.Write("monthly: ");
