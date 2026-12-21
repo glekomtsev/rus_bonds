@@ -340,6 +340,10 @@ select.input option { background: #11171f; color: var(--text); }
 .metric-value.green { color: var(--green); }
 .metric-value.accent { color: var(--accent); }
 .metric-value.muted { color: var(--muted); font-weight: 600; }
+.metric-sub {
+  display: block; margin-top: 4px; font-size: 12px; font-weight: 600;
+  color: var(--green); white-space: normal;
+}
 
 /* Chart */
 .chart-card { padding: 14px 16px 12px; margin-bottom: 10px; }

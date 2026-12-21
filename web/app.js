@@ -1222,6 +1222,7 @@
         spent: 0,
         leftover: 0,
         annualIncome: 0,
+        annualYieldPercent: 0,
         averageMonthly: 0,
         minMonthly: 0,
         maxMonthly: 0,
@@ -1312,6 +1313,7 @@
       plan.spent = spent;
       plan.leftover = Math.max(0, budget - spent);
       plan.annualIncome = total;
+      plan.annualYieldPercent = spent > 0 ? (total / spent) * 100 : 0;
       plan.averageMonthly = total / 12;
       plan.minMonthly = min === Infinity ? 0 : min;
       plan.maxMonthly = max === -Infinity ? 0 : max;
@@ -1934,7 +1936,11 @@
 
     ui.mSpent.textContent = fmtMoney0(plan.spent);
     ui.mLeft.textContent = fmtMoney0(plan.leftover);
-    ui.mAnnual.textContent = fmtMoney0(plan.annualIncome);
+    const annualPct = isFiniteNum(plan.annualYieldPercent) && plan.annualYieldPercent > 0
+      ? fmtPct(plan.annualYieldPercent)
+      : '-';
+    ui.mAnnual.innerHTML = escapeHtml(fmtMoney0(plan.annualIncome)) +
+      '<span class="metric-sub">' + escapeHtml(annualPct) + ' годовых</span>';
     ui.mAvg.textContent = fmtMoney0(plan.averageMonthly);
     ui.mRange.textContent = fmtMoney0(plan.minMonthly) + ' / ' + fmtMoney0(plan.maxMonthly);
 
