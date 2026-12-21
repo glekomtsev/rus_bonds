@@ -1,3 +1,5 @@
+[Открыть сайт](https://glekomtsev.github.io/rus_bonds/)
+
 # MOS Bond Screener
 
 Веб-приложение для просмотра и отбора облигаций Московской биржи (MOEX ISS).
