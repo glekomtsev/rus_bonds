@@ -2281,9 +2281,11 @@
 
     function start() {
       stopped = false;
-      connect();
-      // Safety net: periodic refresh even if WS is flaky (15 min)
-      if (!pollTimer) pollTimer = setInterval(() => { if (!state.loading.ofz && !state.loading.corp) triggerRefresh(); }, 15 * 60 * 1000);
+      const isGitHubPages = /(^|\.)github\.io$/.test(location.hostname);
+      if (!isGitHubPages) connect();
+      // GitHub Pages has no WS endpoint; poll every 2 min there, otherwise safety net every 15 min
+      const pollMs = isGitHubPages ? 2 * 60 * 1000 : 15 * 60 * 1000;
+      if (!pollTimer) pollTimer = setInterval(() => { if (!state.loading.ofz && !state.loading.corp) triggerRefresh(); }, pollMs);
     }
 
     function stop() {
