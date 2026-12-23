@@ -2168,12 +2168,37 @@
     return (bond.price / 100) * (bond.faceValue > 0 ? bond.faceValue : 1000) * units;
   }
 
-  function portfolioAnnualCoupon(bond, units) {
-    const period = bond.couponPeriod > 10 ? bond.couponPeriod : 365.25;
-    const perPeriod = bond.couponValue > 0
-      ? bond.couponValue
-      : ((bond.couponPercent || 0) / 100) * (bond.faceValue > 0 ? bond.faceValue : 1000) * period / 365.25;
-    return perPeriod * units * (365.25 / period);
+  function portfolioCouponInfo(bond, today) {
+    const face = bond.faceValue > 0 ? bond.faceValue : 1000;
+    const annualByPercent = (bond.couponPercent || 0) / 100 * face;
+    let period = bond.couponPeriod > 10 ? bond.couponPeriod : 0;
+    // MOEX sometimes omits COUPONPERIOD: infer it from COUPONVALUE vs annual coupon
+    if (!period && bond.couponValue > 0 && annualByPercent > 0) {
+      const est = Math.round(365.25 * bond.couponValue / annualByPercent);
+      if (est >= 20 && est <= 366) period = est;
+    }
+    if (!period) period = 365;
+    const perPeriod = bond.couponValue > 0 ? bond.couponValue : annualByPercent * period / 365.25;
+
+    let firstDate;
+    if (bond.nextCoupon && bond.nextCoupon > today) {
+      firstDate = new Date(bond.nextCoupon.getFullYear(), bond.nextCoupon.getMonth(), bond.nextCoupon.getDate());
+    } else if (bond.matDate) {
+      // Align approximate schedule to maturity when NEXTCOUPON is missing or stale
+      let d = new Date(bond.matDate.getFullYear(), bond.matDate.getMonth(), bond.matDate.getDate());
+      let guard = 0;
+      while (d > today && guard++ < 120) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - period);
+      while (d < today && guard++ < 120) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + period);
+      firstDate = d;
+    } else {
+      firstDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + period);
+    }
+    return { period, perPeriod, firstDate };
+  }
+
+  function portfolioAnnualCoupon(bond, units, info) {
+    const c = info || portfolioCouponInfo(bond, TODAY());
+    return c.perPeriod * units * (365.25 / c.period);
   }
 
   function renderPortfolioSuggest() {
@@ -2217,8 +2242,11 @@
   function renderPortfolio() {
     renderPortfolioSuggest();
     const items = state.portfolio.map(it => ({ item: it, bond: portfolioBond(it) })).filter(x => x.bond);
+    const today = TODAY();
+    const infos = new Map();
+    for (const x of items) infos.set(x.item.secId, portfolioCouponInfo(x.bond, today));
     const totalCost = items.reduce((s, x) => s + portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots)), 0);
-    const totalAnnual = items.reduce((s, x) => s + portfolioAnnualCoupon(x.bond, portfolioUnits(x.bond, x.item.lots)), 0);
+    const totalAnnual = items.reduce((s, x) => s + portfolioAnnualCoupon(x.bond, portfolioUnits(x.bond, x.item.lots), infos.get(x.item.secId)), 0);
     const wYield = totalCost > 0 ? items.reduce((s, x) => {
       const c = portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots));
       return s + (x.bond.yield || 0) * c;
@@ -2239,14 +2267,13 @@
     ui.pfDuration.textContent = wDurDays > 0 ? fmtYears(wDurDays / 365.25) : '—';
 
     // Monthly coupon calendar
-    const today = TODAY();
     const horizonEnd = new Date(today.getFullYear(), today.getMonth() + 12, today.getDate());
     const monthly = new Array(12).fill(0);
     for (const x of items) {
       const units = portfolioUnits(x.bond, x.item.lots);
-      const period = x.bond.couponPeriod > 10 ? x.bond.couponPeriod : 365;
-      const perPeriod = x.bond.couponValue > 0 ? x.bond.couponValue : (x.bond.couponPercent || 0) / 100 * (x.bond.faceValue > 0 ? x.bond.faceValue : 1000) * period / 365.25;
-      const v = CouponPlanner.buildCouponVector(x.bond, perPeriod * units, today, horizonEnd);
+      const info = infos.get(x.item.secId);
+      const proxy = Object.assign({}, x.bond, { couponPeriod: info.period, nextCoupon: info.firstDate });
+      const v = CouponPlanner.buildCouponVector(proxy, info.perPeriod * units, today, horizonEnd);
       for (let m = 0; m < 12; m++) monthly[m] += v.vector[m];
     }
     const yearSum = monthly.reduce((a, b) => a + b, 0);
@@ -2266,7 +2293,8 @@
     ui.portfolioBody.innerHTML = items.map(({ item, bond }) => {
       const units = portfolioUnits(bond, item.lots);
       const cost = portfolioCost(bond, units);
-      const annual = portfolioAnnualCoupon(bond, units);
+      const info = infos.get(item.secId);
+      const annual = portfolioAnnualCoupon(bond, units, info);
       const weight = totalCost > 0 ? (cost / totalCost * 100) : 0;
       return '<tr data-secid="' + escapeHtml(item.secId) + '">' +
         '<td>' + escapeHtml(bond.secId) + '</td>' +
@@ -2291,12 +2319,14 @@
     const topWeight = items.length && totalCost > 0
       ? items.slice().sort((a, b) => portfolioCost(b.bond, portfolioUnits(b.bond, b.item.lots)) - portfolioCost(a.bond, portfolioUnits(a.bond, a.item.lots)))[0]
       : null;
+    const noCoupons = items.filter(x => !((x.bond.couponPercent || 0) > 0 || (x.bond.couponValue || 0) > 0));
     ui.portfolioBreakdown.innerHTML = items.length
       ? '<div class="breakdown-title">Структура портфеля</div><div class="breakdown-rows">' +
         '<div class="breakdown-item">ОФЗ: <b>' + (totalCost > 0 ? fmtPct(ofzCost / totalCost * 100, 1) : '—') + '</b></div>' +
         '<div class="breakdown-item">Корпоративные: <b>' + (totalCost > 0 ? fmtPct(corpCost / totalCost * 100, 1) : '—') + '</b></div>' +
         (topWeight ? '<div class="breakdown-item">Крупнейшая позиция: <b>' + escapeHtml(topWeight.bond.secId) + ' (' + fmtPct(portfolioCost(topWeight.bond, portfolioUnits(topWeight.bond, topWeight.item.lots)) / totalCost * 100, 1) + ')</b></div>' : '') +
         (wYield > 0 && wYtm > 0 ? '<div class="breakdown-item">Разница текущей и к погашению: <b>' + fmtPctSigned(wYtm - wYield, 2) + '</b></div>' : '') +
+        (noCoupons.length ? '<div class="breakdown-item">Без купона по данным MOEX: <b>' + noCoupons.map(x => escapeHtml(x.bond.secId)).join(', ') + '</b> (дисконтные / без периодических выплат)</div>' : '') +
         '</div>'
       : '';
   }
