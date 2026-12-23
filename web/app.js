@@ -1590,18 +1590,57 @@
     Analyzer.selectTop(source, filtered, section);
     return sortBonds(filtered, state.sort[section]);
   }
+  function isMobile() {
+    return window.matchMedia && window.matchMedia('(max-width: 800px)').matches;
+  }
+
+  function mobileLabel(key, label) {
+    const map = {
+      secId: 'Тикер',
+      shortName: 'Бумага',
+      price: 'Цена',
+      yield: 'Дох.',
+      couponPercent: 'Куп.',
+      matDate: 'Погаш.',
+      volumeRub: 'Объём',
+      score: 'Балл',
+      rating: 'Рейт.',
+      zSpread: 'Z-спр.',
+      totalReturnAnnual: 'К пог.'
+    };
+    return map[key] || label;
+  }
+
+  function mobileWidth(section, key) {
+    const ofz = {
+      secId: '14%', shortName: '22%', price: '11%', yield: '11%',
+      couponPercent: '9%', matDate: '14%', volumeRub: '11%', score: '8%'
+    };
+    const corp = {
+      secId: '12%', shortName: '18%', rating: '10%', price: '10%', yield: '10%',
+      zSpread: '9%', totalReturnAnnual: '10%', matDate: '13%', score: '8%'
+    };
+    const m = section === 'corp' ? corp : ofz;
+    return m[key] || '';
+  }
+
   function renderHead() {
     const section = currentSection();
     const cols = columns[section];
     const sort = state.sort[section];
+    const mobile = isMobile();
     ui.bondsHead.innerHTML =
-      '<colgroup>' + cols.map(c => '<col style="width:' + c.width + '">').join('') + '</colgroup>' +
+      '<colgroup>' + cols.map(c => {
+        const w = mobile ? mobileWidth(section, c.key) : c.width;
+        return '<col style="width:' + w + '">';
+      }).join('') + '</colgroup>' +
       '<tr>' + cols.map(col => {
         const sorted = sort.key === col.key;
         const arrow = sorted ? (sort.dir === 'asc' ? '▲' : '▼') : '↕';
         const cls = (col.type === 'num' || col.type === 'date' || col.type === 'rating' ? 'num ' : '') + (sorted ? 'sorted' : '');
+        const label = mobile ? mobileLabel(col.key, col.label) : col.label;
         return '<th class="' + cls + '" data-key="' + escapeHtml(col.key) + '">' +
-          escapeHtml(col.label) + '<span class="sort">' + arrow + '</span></th>';
+          escapeHtml(label) + '<span class="sort">' + arrow + '</span></th>';
       }).join('') + '</tr>';
   }
 
