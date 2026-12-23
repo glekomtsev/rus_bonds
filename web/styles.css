@@ -197,9 +197,8 @@ select.input option { background: #11171f; color: var(--text); }
 }
 .table-card { min-width: 0; display: flex; flex-direction: column; }
 .table-wrap {
-  position: relative; overflow: auto; flex: 1; min-height: 420px;
+  position: relative; overflow-x: hidden; overflow-y: auto; flex: 1; min-height: 420px;
   border-radius: 9px 9px 0 0;
-  -webkit-overflow-scrolling: touch;
 }
 .table-footer {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
@@ -442,8 +441,8 @@ select.input option { background: #11171f; color: var(--text); }
     height: auto;
     padding: 4px 3px;
     white-space: normal;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    text-overflow: clip;
     word-break: break-word;
     overflow-wrap: anywhere;
   }
@@ -458,13 +457,13 @@ select.input option { background: #11171f; color: var(--text); }
     white-space: nowrap;
     word-break: normal;
     overflow-wrap: normal;
-    font-size: 10px;
+    font-size: 9px;
   }
   .grid td.name-cell { font-size: 10px; line-height: 1.25; }
   .grid td.name-cell > div {
     white-space: normal !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
     font-size: 9px !important;
     line-height: 1.2 !important;
     margin-top: 1px !important;
@@ -487,10 +486,12 @@ select.input option { background: #11171f; color: var(--text); }
   #couponTable td.reason-cell,
   #couponTable td.months-cell {
     white-space: normal;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    text-overflow: clip;
     line-height: 1.2;
     font-size: 8px;
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
   .table-footer { flex-wrap: wrap; font-size: 11px; }
   .hint { display: none; }
