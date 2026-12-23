@@ -41,6 +41,10 @@
         <span class="tab-label">Купоны</span>
         <span class="tab-count" id="count-coupons">0</span>
       </button>
+      <button class="tab" data-tab="portfolio">
+        <span class="tab-label">Мой портфель</span>
+        <span class="tab-count" id="count-portfolio">0</span>
+      </button>
       <div class="tab-spacer"></div>
       <div class="updated" id="updatedLabel">Данные: —</div>
     </nav>
@@ -234,6 +238,106 @@
             <button class="btn btn-ghost btn-small" id="exportCouponsBtn">Экспорт CSV</button>
           </div>
         </div>
+      </section>
+
+      <!-- PORTFOLIO VIEW -->
+      <section class="view" id="view-portfolio">
+        <div class="card portfolio-add-card">
+          <div class="portfolio-add-head">
+            <div>
+              <div class="coupon-title">Мой портфель</div>
+              <div class="coupon-sub">Добавляйте облигации из поиска и следите за доходностью, купонами и сроками</div>
+            </div>
+            <button class="btn btn-ghost btn-small" id="exportPortfolioBtn">Экспорт CSV</button>
+          </div>
+          <div class="portfolio-search-row">
+            <label class="field field-search" style="max-width:none">
+              <span class="field-label">Поиск облигации (тикер, название, ISIN)</span>
+              <input type="text" id="portfolioSearch" class="input" placeholder="Начните вводить тикер или название..." autocomplete="off">
+            </label>
+            <label class="field" style="width:130px">
+              <span class="field-label">Лотов</span>
+              <input type="number" id="portfolioLots" class="input" value="1" min="1" step="1" inputmode="numeric">
+            </label>
+          </div>
+          <div class="portfolio-suggest" id="portfolioSuggest"></div>
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric-card card">
+            <div class="metric-label">Стоимость портфеля</div>
+            <div class="metric-value" id="pfValue">—</div>
+          </div>
+          <div class="metric-card card">
+            <div class="metric-label">Средняя доходность</div>
+            <div class="metric-value green" id="pfYield">—</div>
+          </div>
+          <div class="metric-card card">
+            <div class="metric-label">Купоны за год</div>
+            <div class="metric-value accent" id="pfAnnual">—</div>
+          </div>
+          <div class="metric-card card">
+            <div class="metric-label">Доходность к погашению</div>
+            <div class="metric-value green" id="pfYtm">—</div>
+          </div>
+          <div class="metric-card card">
+            <div class="metric-label">Средняя дюрация</div>
+            <div class="metric-value small" id="pfDuration">—</div>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="chart-head">
+            <div class="chart-title">Купонные выплаты по месяцам</div>
+            <div class="chart-coverage" id="pfChartLabel">—</div>
+          </div>
+          <div class="chart" id="pfChart"></div>
+        </div>
+
+        <div class="card table-card portfolio-table-card">
+          <div class="table-wrap" id="portfolioTableWrap">
+            <table class="grid" id="portfolioTable">
+              <thead>
+                <colgroup>
+                  <col style="width:9%">
+                  <col style="width:19%">
+                  <col style="width:8%">
+                  <col style="width:9%">
+                  <col style="width:9%">
+                  <col style="width:9%">
+                  <col style="width:10%">
+                  <col style="width:12%">
+                  <col style="width:10%">
+                  <col style="width:5%">
+                </colgroup>
+                <tr>
+                  <th>Тикер</th>
+                  <th>Бумага</th>
+                  <th class="num">Лотов</th>
+                  <th class="num">Цена, %</th>
+                  <th class="num">Доходн.</th>
+                  <th class="num">Купон, %</th>
+                  <th class="num">Погашение</th>
+                  <th class="num">Стоим., ₽</th>
+                  <th class="num">Купон/год</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="portfolioBody"></tbody>
+            </table>
+            <div class="empty-state" id="portfolioEmpty">
+              <div class="empty-icon">◎</div>
+              <div class="empty-title">Портфель пуст</div>
+              <div class="empty-text">Найдите облигацию в поиске выше и нажмите «Добавить».</div>
+            </div>
+          </div>
+          <div class="table-footer">
+            <div id="portfolioFooter">Позиций: 0</div>
+            <div class="hint">Лотов можно менять прямо в таблице</div>
+          </div>
+        </div>
+
+        <div class="card portfolio-breakdown" id="portfolioBreakdown"></div>
       </section>
     </main>
 

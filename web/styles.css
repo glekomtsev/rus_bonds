@@ -394,6 +394,47 @@ select.input option { background: #11171f; color: var(--text); }
 #couponTable td.reason-cell { color: #c5d3e5; }
 #couponTable tr.alt-row td.reason-cell { color: var(--muted); }
 
+/* Portfolio */
+.portfolio-add-card { padding: 14px 16px; margin-bottom: 10px; }
+.portfolio-add-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 12px; margin-bottom: 12px;
+}
+.portfolio-search-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.portfolio-suggest { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.portfolio-suggest:empty { display: none; }
+.suggest-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; border-radius: 7px;
+  background: #0f151d; border: 1px solid #1e2a38;
+}
+.suggest-main { flex: 1; min-width: 0; }
+.suggest-ticker { font-weight: 700; color: var(--text); font-size: 12px; }
+.suggest-name { color: var(--muted); font-size: 11px; margin-left: 8px; }
+.suggest-meta { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.suggest-empty { font-size: 12px; color: var(--muted2); padding: 4px 2px; }
+#portfolioTable td.lots-cell input {
+  width: 64px; height: 22px; padding: 0 4px;
+  background: #0f151d; color: var(--text);
+  border: 1px solid #2a3645; border-radius: 5px;
+  font: inherit; font-size: 11px; text-align: right;
+  -moz-appearance: textfield; appearance: textfield;
+}
+#portfolioTable td.lots-cell input::-webkit-outer-spin-button,
+#portfolioTable td.lots-cell input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#portfolioTable th:last-child, #portfolioTable td:last-child { width: 40px; text-align: center; }
+.btn-remove {
+  border: 0; background: transparent; color: var(--muted2);
+  font-size: 15px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 5px;
+}
+.btn-remove:hover { color: var(--red); background: rgba(255,105,120,0.1); }
+.portfolio-breakdown { padding: 14px 16px; margin-top: 10px; }
+.portfolio-breakdown:empty { display: none; }
+.breakdown-title { font-size: 13px; font-weight: 600; color: #dce8f7; margin-bottom: 10px; }
+.breakdown-rows { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.breakdown-item { font-size: 12px; color: var(--muted); }
+.breakdown-item b { color: var(--text); font-weight: 600; }
+
 /* Footer */
 .footnote {
   padding: 10px 4px 4px; font-size: 11px; color: #6b7d92;
@@ -431,6 +472,9 @@ select.input option { background: #11171f; color: var(--text); }
   .coupon-header-right { width: 100%; margin-left: 0; }
   .coupon-header-right .field { flex: 1; width: auto; }
   .coupon-title { font-size: 20px; }
+  .portfolio-add-card { padding: 12px; }
+  .portfolio-search-row .field { flex: 1 1 160px; }
+  .portfolio-search-row .field[style] { width: 100px; flex: 0 0 100px; }
   .chart { gap: 5px; height: 190px; }
   .chart-val { font-size: 9px; }
   .metric-value { font-size: 20px; }

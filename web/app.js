@@ -1345,13 +1345,15 @@
       return plan;
     }
 
-    return { buildPlan, monthNameTitle, monthNameShort };
+    return { buildPlan, buildCouponVector, monthNameTitle, monthNameShort };
   })();
   // -------------------------
   // App state / UI
   // -------------------------
+  const PORTFOLIO_KEY = 'mosbond_portfolio_v1';
+
   const state = {
-    tab: 'ofz', // 'ofz' | 'corp' | 'coupons'
+    tab: 'ofz', // 'ofz' | 'corp' | 'coupons' | 'portfolio'
     ofz: [],
     corp: [],
     loaded: { ofz: false, corp: false },
@@ -1363,8 +1365,27 @@
       corp: { key: 'yield', dir: 'desc' }
     },
     selectedSecId: { ofz: null, corp: null },
-    plan: null
+    plan: null,
+    portfolio: loadPortfolio()
   };
+
+  function loadPortfolio() {
+    try {
+      const raw = localStorage.getItem(PORTFOLIO_KEY);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr
+        .filter(it => it && it.secId && isFiniteNum(it.lots) && it.lots > 0)
+        .map(it => ({ secId: String(it.secId), section: it.section === 'corp' ? 'corp' : 'ofz', lots: Math.max(1, Math.round(it.lots)) }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function savePortfolio() {
+    try { localStorage.setItem(PORTFOLIO_KEY, JSON.stringify(state.portfolio)); } catch (_) {}
+  }
 
   const el = (id) => document.getElementById(id);
 
@@ -1377,6 +1398,7 @@
     // bonds view
     viewBonds: el('view-bonds'),
     viewCoupons: el('view-coupons'),
+    viewPortfolio: el('view-portfolio'),
     searchInput: el('searchInput'),
     typeFilter: el('typeFilter'),
     yieldMin: el('yieldMin'),
@@ -1420,9 +1442,26 @@
     couponEmpty: el('couponEmpty'),
     couponFooter: el('couponFooter'),
     exportCouponsBtn: el('exportCouponsBtn'),
+    // portfolio
+    portfolioSearch: el('portfolioSearch'),
+    portfolioLots: el('portfolioLots'),
+    portfolioSuggest: el('portfolioSuggest'),
+    exportPortfolioBtn: el('exportPortfolioBtn'),
+    pfValue: el('pfValue'),
+    pfYield: el('pfYield'),
+    pfAnnual: el('pfAnnual'),
+    pfYtm: el('pfYtm'),
+    pfDuration: el('pfDuration'),
+    pfChartLabel: el('pfChartLabel'),
+    pfChart: el('pfChart'),
+    portfolioBody: el('portfolioBody'),
+    portfolioEmpty: el('portfolioEmpty'),
+    portfolioFooter: el('portfolioFooter'),
+    portfolioBreakdown: el('portfolioBreakdown'),
     countOfz: el('count-ofz'),
     countCorp: el('count-corp'),
-    countCoupons: el('count-coupons')
+    countCoupons: el('count-coupons'),
+    countPortfolio: el('count-portfolio')
   };
 
   function currentSection() { return state.tab === 'corp' ? 'corp' : 'ofz'; }
@@ -1798,6 +1837,7 @@
     ui.countOfz.textContent = String(state.ofz.length);
     ui.countCorp.textContent = String(state.corp.length);
     ui.countCoupons.textContent = String(state.plan && state.plan.items ? state.plan.items.length : 0);
+    ui.countPortfolio.textContent = String(state.portfolio.length);
   }
 
   function updateUpdatedLabel() {
@@ -1814,27 +1854,31 @@
       btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
     });
 
-    const isCoupons = tab === 'coupons';
-    ui.viewBonds.classList.toggle('active', !isCoupons);
-    ui.viewCoupons.classList.toggle('active', isCoupons);
+    const isBonds = tab === 'ofz' || tab === 'corp';
+    ui.viewBonds.classList.toggle('active', isBonds);
+    ui.viewCoupons.classList.toggle('active', tab === 'coupons');
+    ui.viewPortfolio.classList.toggle('active', tab === 'portfolio');
 
     ui.corpFilters.style.display = tab === 'corp' ? '' : 'none';
     ui.ofzFilters.style.display = tab === 'ofz' ? '' : 'none';
 
-    if (!isCoupons) {
+    if (isBonds) {
       populateTypeFilter();
       renderHead();
       renderBondsTable();
-    } else {
+    } else if (tab === 'coupons') {
       ensurePlan();
       renderPlan();
+    } else {
+      renderPortfolio();
     }
     updateUpdatedLabel();
   }
 
   function refreshCurrent() {
-    if (state.tab === 'coupons') {
+    if (state.tab === 'coupons' || state.tab === 'portfolio') {
       loadSection('ofz', true);
+      loadSection('corp', true);
     } else {
       loadSection(currentSection(), true);
     }
@@ -1882,6 +1926,7 @@
         else setStatus('ok', state.wsConnected ? 'Данные актуальны · live' : 'Данные актуальны');
       }
       if (state.tab === 'coupons') { ensurePlan(true); renderPlan(); }
+      else if (state.tab === 'portfolio') renderPortfolio();
       else { renderHead(); renderBondsTable(); }
       updateTabCounts();
       updateUpdatedLabel();
@@ -1915,8 +1960,8 @@
       renderHead();
       renderBondsTable();
     }
-    if (section === 'ofz' && state.tab === 'coupons') {
-      // plan will be refreshed by caller
+    if ((state.tab === 'coupons' || state.tab === 'portfolio') && (section === 'ofz' || section === 'corp')) {
+      // plan / portfolio will be refreshed by caller
     }
   }
   // -------------------------
@@ -2105,6 +2150,173 @@
     downloadText('coupon_portfolio_' + new Date().toISOString().slice(0,16).replace(/[-:T]/g,'') + '.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   }
 
+  // -------------------------
+  // Portfolio UI
+  // -------------------------
+  function portfolioBond(item) {
+    const primary = item.section === 'corp' ? state.corp : state.ofz;
+    const other = item.section === 'corp' ? state.ofz : state.corp;
+    return primary.find(b => b.secId === item.secId) || other.find(b => b.secId === item.secId) || null;
+  }
+
+  function portfolioUnits(bond, lots) {
+    return Math.max(1, Math.round(lots)) * (bond.lotSize > 0 ? bond.lotSize : 1);
+  }
+
+  function portfolioCost(bond, units) {
+    if (!(bond.price > 0)) return 0;
+    return (bond.price / 100) * (bond.faceValue > 0 ? bond.faceValue : 1000) * units;
+  }
+
+  function portfolioAnnualCoupon(bond, units) {
+    const period = bond.couponPeriod > 10 ? bond.couponPeriod : 365.25;
+    const perPeriod = bond.couponValue > 0
+      ? bond.couponValue
+      : ((bond.couponPercent || 0) / 100) * (bond.faceValue > 0 ? bond.faceValue : 1000) * period / 365.25;
+    return perPeriod * units * (365.25 / period);
+  }
+
+  function renderPortfolioSuggest() {
+    const q = ui.portfolioSearch.value.trim().toLowerCase();
+    const all = state.ofz.concat(state.corp);
+    let list;
+    if (!q) {
+      list = all.filter(b => b.isTop).slice(0, 8);
+      if (!list.length) list = all.slice(0, 8);
+    } else {
+      list = all.filter(b => [b.secId, b.shortName, b.secName, b.isin].some(v => containsText(v, q))).slice(0, 12);
+    }
+    if (!list.length) {
+      ui.portfolioSuggest.innerHTML = '<div class="suggest-empty">' +
+        (all.length ? 'Ничего не найдено' : 'Данные ещё загружаются...') + '</div>';
+      return;
+    }
+    ui.portfolioSuggest.innerHTML = list.map(b => {
+      const inPortfolio = state.portfolio.some(it => it.secId === b.secId);
+      const meta = [fmtPct(b.yield, 2), fmtPrice(b.price) + ' %', b.section === 'corp' ? 'Корп.' : 'ОФЗ'].filter(Boolean).join(' · ');
+      return '<div class="suggest-item" data-secid="' + escapeHtml(b.secId) + '" data-section="' + escapeHtml(b.section) + '">' +
+        '<div class="suggest-main"><span class="suggest-ticker">' + escapeHtml(b.secId) + '</span>' +
+        '<span class="suggest-name">' + escapeHtml(bondDisplayName(b)) + '</span></div>' +
+        '<div class="suggest-meta">' + escapeHtml(meta) + '</div>' +
+        '<button class="btn btn-small" data-add="' + escapeHtml(b.secId) + '">' + (inPortfolio ? '+ ещё' : 'Добавить') + '</button>' +
+        '</div>';
+    }).join('');
+  }
+
+  function addToPortfolio(secId, section, lots) {
+    const qty = clamp(Math.round(parseNum(lots) || 1), 1, 100000);
+    const existing = state.portfolio.find(it => it.secId === secId);
+    if (existing) existing.lots = clamp(existing.lots + qty, 1, 100000);
+    else state.portfolio.push({ secId, section: section === 'corp' ? 'corp' : 'ofz', lots: qty });
+    savePortfolio();
+    updateTabCounts();
+    renderPortfolioSuggest();
+    renderPortfolio();
+  }
+
+  function renderPortfolio() {
+    renderPortfolioSuggest();
+    const items = state.portfolio.map(it => ({ item: it, bond: portfolioBond(it) })).filter(x => x.bond);
+    const totalCost = items.reduce((s, x) => s + portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots)), 0);
+    const totalAnnual = items.reduce((s, x) => s + portfolioAnnualCoupon(x.bond, portfolioUnits(x.bond, x.item.lots)), 0);
+    const wYield = totalCost > 0 ? items.reduce((s, x) => {
+      const c = portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots));
+      return s + (x.bond.yield || 0) * c;
+    }, 0) / totalCost : 0;
+    const wYtm = totalCost > 0 ? items.reduce((s, x) => {
+      const c = portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots));
+      return s + (x.bond.totalReturnAnnual || 0) * c;
+    }, 0) / totalCost : 0;
+    const wDurDays = totalCost > 0 ? items.reduce((s, x) => {
+      const c = portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots));
+      return s + (x.bond.durationDays || 0) * c;
+    }, 0) / totalCost : 0;
+
+    ui.pfValue.textContent = totalCost > 0 ? fmtMoney0(totalCost) : '—';
+    ui.pfYield.textContent = wYield > 0 ? fmtPct(wYield, 2) : '—';
+    ui.pfAnnual.textContent = totalAnnual > 0 ? fmtMoney0(totalAnnual) : '—';
+    ui.pfYtm.textContent = wYtm > 0 ? fmtPct(wYtm, 2) : '—';
+    ui.pfDuration.textContent = wDurDays > 0 ? fmtYears(wDurDays / 365.25) : '—';
+
+    // Monthly coupon calendar
+    const today = TODAY();
+    const horizonEnd = new Date(today.getFullYear(), today.getMonth() + 12, today.getDate());
+    const monthly = new Array(12).fill(0);
+    for (const x of items) {
+      const units = portfolioUnits(x.bond, x.item.lots);
+      const period = x.bond.couponPeriod > 10 ? x.bond.couponPeriod : 365;
+      const perPeriod = x.bond.couponValue > 0 ? x.bond.couponValue : (x.bond.couponPercent || 0) / 100 * (x.bond.faceValue > 0 ? x.bond.faceValue : 1000) * period / 365.25;
+      const v = CouponPlanner.buildCouponVector(x.bond, perPeriod * units, today, horizonEnd);
+      for (let m = 0; m < 12; m++) monthly[m] += v.vector[m];
+    }
+    const yearSum = monthly.reduce((a, b) => a + b, 0);
+    ui.pfChartLabel.textContent = yearSum > 0 ? 'За 12 мес.: ' + fmtMoney0(yearSum) : 'Нет купонов';
+    ui.pfChartLabel.className = 'chart-coverage' + (yearSum > 0 ? ' ok' : ' warn');
+    const maxVal = Math.max(0, ...monthly);
+    ui.pfChart.innerHTML = monthly.map((v, idx) => {
+      const h = maxVal > 0 ? Math.max(v > 0 ? 3 : 2, Math.round((v / maxVal) * 150)) : 2;
+      return '<div class="chart-col">' +
+        '<div class="chart-val">' + (v > 0 ? fmtMoney0(v) : '') + '</div>' +
+        '<div class="chart-bar-wrap"><div class="chart-bar' + (v > 0 ? '' : ' empty') + '" style="height:' + h + 'px"></div></div>' +
+        '<div class="chart-month">' + escapeHtml(CouponPlanner.monthNameShort(idx + 1)) + '</div>' +
+        '</div>';
+    }).join('');
+
+    // Holdings table
+    ui.portfolioBody.innerHTML = items.map(({ item, bond }) => {
+      const units = portfolioUnits(bond, item.lots);
+      const cost = portfolioCost(bond, units);
+      const annual = portfolioAnnualCoupon(bond, units);
+      const weight = totalCost > 0 ? (cost / totalCost * 100) : 0;
+      return '<tr data-secid="' + escapeHtml(item.secId) + '">' +
+        '<td>' + escapeHtml(bond.secId) + '</td>' +
+        '<td class="name-cell" title="' + escapeHtml(bondDisplayName(bond)) + '">' + escapeHtml(bondDisplayName(bond)) + '</td>' +
+        '<td class="num lots-cell"><input type="number" min="1" step="1" value="' + item.lots + '" data-lots="' + escapeHtml(item.secId) + '"></td>' +
+        '<td class="num">' + escapeHtml(fmtPrice(bond.price)) + '</td>' +
+        '<td class="num pos">' + escapeHtml(fmtPct(bond.yield, 2)) + '</td>' +
+        '<td class="num">' + escapeHtml(fmtPct(bond.couponPercent, 2)) + '</td>' +
+        '<td class="num">' + escapeHtml(fmtDate(bond.matDate)) + '</td>' +
+        '<td class="num">' + escapeHtml(fmtMoney0(cost)) + '</td>' +
+        '<td class="num accent-cell">' + escapeHtml(fmtMoney0(annual)) + '</td>' +
+        '<td><button class="btn-remove" data-remove="' + escapeHtml(item.secId) + '" title="Убрать из портфеля">×</button></td>' +
+        '</tr>';
+    }).join('');
+    ui.portfolioEmpty.classList.toggle('show', items.length === 0);
+    ui.portfolioFooter.textContent = 'Позиций: ' + items.length +
+      (totalCost > 0 ? ' · доля крупнейшей: ' + fmtPct(Math.max(0, ...items.map(x => portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots)) / totalCost * 100)), 1) : '');
+
+    // Breakdown
+    const ofzCost = items.filter(x => x.bond.section === 'ofz').reduce((s, x) => s + portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots)), 0);
+    const corpCost = totalCost - ofzCost;
+    const topWeight = items.length && totalCost > 0
+      ? items.slice().sort((a, b) => portfolioCost(b.bond, portfolioUnits(b.bond, b.item.lots)) - portfolioCost(a.bond, portfolioUnits(a.bond, a.item.lots)))[0]
+      : null;
+    ui.portfolioBreakdown.innerHTML = items.length
+      ? '<div class="breakdown-title">Структура портфеля</div><div class="breakdown-rows">' +
+        '<div class="breakdown-item">ОФЗ: <b>' + (totalCost > 0 ? fmtPct(ofzCost / totalCost * 100, 1) : '—') + '</b></div>' +
+        '<div class="breakdown-item">Корпоративные: <b>' + (totalCost > 0 ? fmtPct(corpCost / totalCost * 100, 1) : '—') + '</b></div>' +
+        (topWeight ? '<div class="breakdown-item">Крупнейшая позиция: <b>' + escapeHtml(topWeight.bond.secId) + ' (' + fmtPct(portfolioCost(topWeight.bond, portfolioUnits(topWeight.bond, topWeight.item.lots)) / totalCost * 100, 1) + ')</b></div>' : '') +
+        (wYield > 0 && wYtm > 0 ? '<div class="breakdown-item">Разница текущей и к погашению: <b>' + fmtPctSigned(wYtm - wYield, 2) + '</b></div>' : '') +
+        '</div>'
+      : '';
+  }
+
+  function exportPortfolioCsv() {
+    const rows = [['Тикер','Бумага','Секция','Лотов','Цена, %','Доходность, %','Купон, %','Погашение','Стоимость, ₽','Купон/год, ₽']];
+    for (const item of state.portfolio) {
+      const bond = portfolioBond(item);
+      if (!bond) continue;
+      const units = portfolioUnits(bond, item.lots);
+      rows.push([
+        bond.secId, bondDisplayName(bond), bond.section === 'corp' ? 'Корп.' : 'ОФЗ',
+        item.lots, n2(bond.price), n2(bond.yield), n2(bond.couponPercent),
+        fmtDate(bond.matDate), n0(portfolioCost(bond, units)), n0(portfolioAnnualCoupon(bond, units))
+      ]);
+    }
+    downloadText('my_portfolio_' + new Date().toISOString().slice(0, 10) + '.csv',
+      '\uFEFF' + rows.map(r => r.map(csvEscape).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+  }
+
   function n2(v) { return isFiniteNum(v) ? v.toFixed(2).replace('.', ',') : ''; }
   function n0(v) { return isFiniteNum(v) ? String(Math.round(v)) : ''; }
 
@@ -2148,6 +2360,7 @@
 
     ui.exportBondsBtn.addEventListener('click', exportBondsCsv);
     ui.exportCouponsBtn.addEventListener('click', exportPlanCsv);
+    ui.exportPortfolioBtn.addEventListener('click', exportPortfolioCsv);
 
     ui.bondsHead.addEventListener('click', (e) => {
       const th = e.target.closest('th[data-key]');
@@ -2197,23 +2410,73 @@
       if (bond) window.open(moexUrl(bond), '_blank', 'noopener');
     });
 
+    // Portfolio
+    const refreshSuggest = debounce(renderPortfolioSuggest, 120);
+    ui.portfolioSearch.addEventListener('input', refreshSuggest);
+    ui.portfolioSuggest.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-add]');
+      if (!btn) return;
+      const row = btn.closest('.suggest-item');
+      if (!row) return;
+      addToPortfolio(row.getAttribute('data-secid'), row.getAttribute('data-section'), ui.portfolioLots.value);
+    });
+    ui.portfolioSearch.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = ui.portfolioSuggest.querySelector('.suggest-item');
+      if (first) addToPortfolio(first.getAttribute('data-secid'), first.getAttribute('data-section'), ui.portfolioLots.value);
+    });
+    ui.portfolioBody.addEventListener('change', (e) => {
+      const input = e.target.closest('input[data-lots]');
+      if (!input) return;
+      const lots = Math.round(parseNum(input.value));
+      const item = state.portfolio.find(it => it.secId === input.getAttribute('data-lots'));
+      if (!item) return;
+      item.lots = isFiniteNum(lots) && lots >= 1 ? clamp(lots, 1, 100000) : 1;
+      savePortfolio();
+      renderPortfolio();
+    });
+    ui.portfolioBody.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.matches('input[data-lots]')) e.target.blur();
+    });
+    ui.portfolioBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-remove]');
+      if (!btn) return;
+      const secId = btn.getAttribute('data-remove');
+      state.portfolio = state.portfolio.filter(it => it.secId !== secId);
+      savePortfolio();
+      updateTabCounts();
+      renderPortfolio();
+    });
+    ui.portfolioBody.addEventListener('dblclick', (e) => {
+      const tr = e.target.closest('tr[data-secid]');
+      if (!tr) return;
+      const bond = portfolioBond({ secId: tr.getAttribute('data-secid') });
+      if (bond) window.open(moexUrl(bond), '_blank', 'noopener');
+    });
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'а')) {
         // handle both layouts roughly
-        if (state.tab !== 'coupons') {
-          e.preventDefault();
-          ui.searchInput.focus();
-          ui.searchInput.select();
-        } else {
+        if (state.tab === 'coupons') {
           e.preventDefault();
           ui.budgetInput.focus();
           ui.budgetInput.select();
+        } else if (state.tab === 'portfolio') {
+          e.preventDefault();
+          ui.portfolioSearch.focus();
+          ui.portfolioSearch.select();
+        } else {
+          e.preventDefault();
+          ui.searchInput.focus();
+          ui.searchInput.select();
         }
       }
       if ((e.ctrlKey || e.metaKey) && (e.key === 'e' || e.key === 'у')) {
         e.preventDefault();
         if (state.tab === 'coupons') exportPlanCsv();
+        else if (state.tab === 'portfolio') exportPortfolioCsv();
         else exportBondsCsv();
       }
     });
@@ -2312,6 +2575,7 @@
     wireEvents();
     renderHead();
     renderBondsTable();
+    renderPortfolio();
     setStatus('', 'Загрузка...');
     updateTabCounts();
     updateUpdatedLabel();
