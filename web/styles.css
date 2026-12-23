@@ -199,6 +199,7 @@ select.input option { background: #11171f; color: var(--text); }
 .table-wrap {
   position: relative; overflow: auto; flex: 1; min-height: 420px;
   border-radius: 9px 9px 0 0;
+  -webkit-overflow-scrolling: touch;
 }
 .table-footer {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
@@ -207,10 +208,10 @@ select.input option { background: #11171f; color: var(--text); }
 }
 .hint { color: var(--muted2); }
 
-/* Grid table: compact, fits the viewport without horizontal scrolling */
+/* Grid table */
 .grid {
   width: 100%; border-collapse: separate; border-spacing: 0;
-  table-layout: fixed; font-size: 11px; line-height: 13px; min-width: 0;
+  table-layout: fixed; font-size: 11px; line-height: 13px; min-width: 760px;
 }
 .grid th, .grid td {
   height: 18px;
@@ -380,7 +381,7 @@ select.input option { background: #11171f; color: var(--text); }
 
 .coupon-table-card { min-width: 0; }
 .coupon-table-card .table-wrap { min-height: 260px; }
-#couponTable { width: 100%; min-width: 0; }
+#couponTable { width: 100%; min-width: 980px; }
 #couponTable th { cursor: default; }
 #couponTable th:hover { color: var(--muted); background: #161e28; }
 /* Keep coupon rows the same thin height as the other tables.
@@ -426,6 +427,34 @@ select.input option { background: #11171f; color: var(--text); }
   .chart { gap: 5px; height: 190px; }
   .chart-val { font-size: 9px; }
   .metric-value { font-size: 20px; }
+
+  /* Mobile: keep table columns readable and allow horizontal scroll */
+  .table-wrap { overflow-x: auto; overflow-y: auto; }
+  .grid { min-width: 860px; font-size: 12px; line-height: 16px; table-layout: auto; }
+  .grid th, .grid td {
+    height: auto;
+    padding: 8px 10px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: break-word;
+  }
+  .grid th { font-size: 11px; padding: 10px; white-space: nowrap; }
+  .grid td.num, .grid th.num { white-space: nowrap; word-break: normal; }
+  .grid td.name-cell > div {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  #couponTable { min-width: 1040px; }
+  #couponTable td.reason-cell,
+  #couponTable td.months-cell {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.4;
+  }
+  .table-footer { flex-wrap: wrap; }
 }
 @media (max-width: 520px) {
   .metrics-row { grid-template-columns: 1fr; }
