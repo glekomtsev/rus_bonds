@@ -2310,8 +2310,10 @@
         '</tr>';
     }).join('');
     ui.portfolioEmpty.classList.toggle('show', items.length === 0);
+    const missing = state.portfolio.filter(it => !portfolioBond(it));
     ui.portfolioFooter.textContent = 'Позиций: ' + items.length +
-      (totalCost > 0 ? ' · доля крупнейшей: ' + fmtPct(Math.max(0, ...items.map(x => portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots)) / totalCost * 100)), 1) : '');
+      (totalCost > 0 ? ' · доля крупнейшей: ' + fmtPct(Math.max(0, ...items.map(x => portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots)) / totalCost * 100)), 1) : '') +
+      (missing.length ? ' · без данных MOEX: ' + missing.length : '');
 
     // Breakdown
     const ofzCost = items.filter(x => x.bond.section === 'ofz').reduce((s, x) => s + portfolioCost(x.bond, portfolioUnits(x.bond, x.item.lots)), 0);
@@ -2327,15 +2329,19 @@
         (topWeight ? '<div class="breakdown-item">Крупнейшая позиция: <b>' + escapeHtml(topWeight.bond.secId) + ' (' + fmtPct(portfolioCost(topWeight.bond, portfolioUnits(topWeight.bond, topWeight.item.lots)) / totalCost * 100, 1) + ')</b></div>' : '') +
         (wYield > 0 && wYtm > 0 ? '<div class="breakdown-item">Разница текущей и к погашению: <b>' + fmtPctSigned(wYtm - wYield, 2) + '</b></div>' : '') +
         (noCoupons.length ? '<div class="breakdown-item">Без купона по данным MOEX: <b>' + noCoupons.map(x => escapeHtml(x.bond.secId)).join(', ') + '</b> (дисконтные / без периодических выплат)</div>' : '') +
+        (missing.length ? '<div class="breakdown-item">Нет данных MOEX (обновите страницу): <b>' + missing.map(it => escapeHtml(it.secId)).join(', ') + '</b></div>' : '') +
         '</div>'
-      : '';
+      : (missing.length ? '<div class="breakdown-title">Сохранённые позиции без данных MOEX</div><div class="breakdown-rows"><div class="breakdown-item"><b>' + missing.map(it => escapeHtml(it.secId)).join(', ') + '</b> — обновите страницу и дождитесь загрузки</div></div>' : '');
   }
 
   function exportPortfolioCsv() {
     const rows = [['Тикер','Бумага','Секция','Лотов','Цена, %','Доходность, %','Купон, %','Погашение','Стоимость, ₽','Купон/год, ₽']];
     for (const item of state.portfolio) {
       const bond = portfolioBond(item);
-      if (!bond) continue;
+      if (!bond) {
+        rows.push([item.secId, '', item.section === 'corp' ? 'Корп.' : 'ОФЗ', item.lots, '', '', '', '', '', '']);
+        continue;
+      }
       const units = portfolioUnits(bond, item.lots);
       rows.push([
         bond.secId, bondDisplayName(bond), bond.section === 'corp' ? 'Корп.' : 'ОФЗ',
